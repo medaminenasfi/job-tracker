@@ -42,6 +42,7 @@ export class JobsService {
     }
     await this.assertStatus(userId, parsed.data.status);
     await this.assertCvOwnership(userId, parsed.data.cv_id);
+    await this.assertCoverLetterOwnership(userId, parsed.data.cover_letter_id);
     return this.jobsRepository.create(userId, parsed.data);
   }
 
@@ -70,6 +71,7 @@ export class JobsService {
     }
     await this.assertStatus(userId, parsed.data.status);
     await this.assertCvOwnership(userId, parsed.data.cv_id);
+    await this.assertCoverLetterOwnership(userId, parsed.data.cover_letter_id);
     const job = await this.jobsRepository.update(userId, jobId, parsed.data);
     if (!job) throw new NotFoundException('Job not found');
     return job;
@@ -226,6 +228,23 @@ export class JobsService {
     );
     if (!result.rows[0])
       throw new BadRequestException('Status is not configured for this user');
+  }
+
+  // cover_letters has no user_id of its own: ownership runs through the job.
+  private async assertCoverLetterOwnership(
+    userId: string,
+    coverLetterId?: string | null,
+  ) {
+    if (!coverLetterId) return;
+    if (!this.db) throw new ServiceUnavailableException('DB unavailable');
+    const result = await this.db.query(
+      `SELECT 1 FROM cover_letters c
+       JOIN jobs j ON j.id = c.job_id
+       WHERE c.id = $1 AND j.user_id = $2`,
+      [coverLetterId, userId],
+    );
+    if (!result.rows[0])
+      throw new BadRequestException('Cover letter not found');
   }
 
   // A job may only reference the user's own CVs — cv_id is client-supplied,

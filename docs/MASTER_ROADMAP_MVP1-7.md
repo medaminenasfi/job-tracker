@@ -18,7 +18,7 @@ MVP 2   Job Search Copilot (profile, AI match on typed skills, reminders, analyt
    ↓
 MVP 3   CV Builder & Parser (upload+parse existing CVs, admin LaTeX templates, Docker-sandboxed PDF builder)
    ↓
-MVP 4   Cover Letter Builder (AI drafts + optional LaTeX PDF export, reuses MVP3's sandbox)
+MVP 4   Cover Letter Builder (manual or AI-filled drafts, standalone or job-attached, LaTeX PDF export — reuses MVP3's sandbox; manual free, AI premium)
    ↓
 MVP 5   Monetization (plans, Stripe billing, feature gating — built once there's something worth paying for)
    ↓
@@ -1040,71 +1040,130 @@ Tasks: feature-flag if rolling out gradually; update the privacy policy (CV cont
 Done when: that full walkthrough works on production with nothing from MVP1/MVP2 regressed.
 # 🟣 MVP 4 — Cover Letter Builder
 
-> **Product promise:** A tailored cover letter draft for any job, in seconds — always reviewed and edited by the user before it's considered final.
+> **Product promise:** A polished, tailored cover letter for any job — drafted by AI or written by hand, always reviewed and edited by the user before it's considered final, and exportable as a PDF through the exact same sandbox built for the CV Builder.
+>
+> **Two ways in, one letter.** A cover letter can be **AI-filled** (from a saved job or a pasted description) or **manual** (the user types it). Both modes fill the *same* fields and produce the *same* artifact. **Gating decision (locked):** manual fill + PDF export are **free**; only the **AI** actions (generate, rewrite-shorter, more-formal, translate) are gated behind **Premium** in MVP5. A free user can build and export a complete cover letter without ever touching AI.
+>
+> **Scope note vs. the original 5-phase sketch:** MVP4 grew from a job-attached AI draft into a first-class builder — letters can exist **standalone** (not tied to a job), the user picks a **template** and fills it in a **3-step flow**, and there's a dedicated **Cover Letters** area in the sidebar. It reuses MVP3's infrastructure end-to-end (Docker sandbox, queue, escaping, live preview, admin template editor); nothing new is invented here.
 
 ### MVP 4 — Phase 0: Prerequisites
 
-**Checklist:** MVP2's `AiModule` is working; MVP3's CV data (structured or plain-text) is available to pull context from; MVP3's Docker LaTeX sandbox exists if you want PDF export (Phase 2) — the plain-text draft (Phase 1) works without it.
+**Checklist:** MVP2's `AiModule` is working (reused for AI fill + body rewrites, sharing the same monthly AI-call cap); MVP3's Docker LaTeX sandbox, compile queue, `escapeLatex`, and live-preview pipeline exist (reused verbatim for PDF export); MVP3's admin `cv_templates` editor exists (reused for authoring cover-letter templates); MVP3's CV/profile data is available to pull context from for AI fill. The **manual** path (Phase 5/6) works with none of the AI pieces — only export needs the sandbox.
 
-### MVP 4 — Phase 1: AI Cover Letter Generation
+### MVP 4 — Phase 1: Data Model & Foundations
 
-**Goal:** Generate an editable, job-specific draft.
+**Goal:** One `cover_letters` table that supports both standalone and job-attached letters, both AI and manual sources, and safe regenerate-with-restore.
 
-**Database:**
+**Database** (evolve the table introduced earlier — `job_id` becomes nullable so a letter can exist on its own):
 
 ```sql
 create table cover_letters (
   id uuid primary key default gen_random_uuid(),
-  job_id uuid references jobs(id) on delete cascade not null,
-  content text not null,
+  user_id uuid references users(id) on delete cascade not null,   -- owner; every query is scoped by this
+  job_id uuid references jobs(id) on delete set null,             -- NULLABLE: standalone letters are allowed
+  title text,                                                     -- e.g. "Backend Engineer — Acme"
+  source text not null default 'manual' check (source in ('ai','manual')),
+  template_id uuid references cv_templates(id) on delete set null,-- chosen cover_letter template (for export)
+  fields jsonb not null default '{}',                             -- the 8 placeholder values (see Phase 2)
+  body_text text not null default '',                             -- the prose, kept separate so it can be rewritten
+  content text,                                                   -- latest AI-generated draft (for AI-filled letters)
+  previous_content text,                                          -- prior version, restored if a regenerate is undone
+  edited boolean not null default false,
   generated_at timestamptz default now(),
-  edited boolean default false
+  updated_at timestamptz default now()
 );
+create index on cover_letters (user_id, generated_at desc);
 ```
 
-**Backend:** `CoverLetterService.generate(job, profile, cvText)` — prompt built from job title/company/description + the user's profile (MVP2) and CV text (MVP3), returns plain-text prose (not JSON, unlike the match service). `POST /jobs/:id/cover-letter` generates and stores a draft, enforces the AI-call cap. `GET /jobs/:id/cover-letters`, `PATCH /cover-letters/:id` (edits persist, `edited = true`), `DELETE /cover-letters/:id`. Strip/escape anything echoed back from the job description before rendering (same XSS discipline as MVP1 Phase 6).
+Also carried from the earlier sketch: `cv_templates.template_type` (`'cv' | 'cover_letter'`), `generated_cover_letters` (sibling of `generated_cvs`), and `jobs.cover_letter_id` (for "attach to job" in Phase 6).
 
-**Frontend:** in Job Details, **[ Generate Cover Letter ]** → loading → editable textarea with Save/Discard/Regenerate. Clearly labeled as an AI draft to review and personalize — **never auto-sent or auto-attached anywhere**. Keep prior drafts so regenerating doesn't destroy an edited version without confirmation.
+**Backend:** repository + service skeleton with every read/write scoped by `user_id`. `list(userId)`, `get(id, userId)`, `create`, `update`, `duplicate`, `delete`, `attachToJob`. Strip/escape anything echoed back from a pasted job description before rendering (same XSS discipline as MVP1 Phase 6).
 
-> ✅ **Done when:** generating for a real job produces a coherent, job-specific draft, edits persist, and regenerating never silently overwrites an edited draft.
+> ✅ **Done when:** a letter can be created with no job attached, ownership is enforced on every query, and `source`/`edited`/`previous_content` round-trip correctly.
 
-### MVP 4 — Phase 2: LaTeX Cover Letter Templates (Optional PDF Export)
+### MVP 4 — Phase 2: LaTeX Export Pipeline (reuses MVP3)
 
-**Goal:** Let the user export a cover letter as a polished PDF using the same admin-template + sandbox infrastructure already built in MVP3, instead of standing up a second pipeline.
-
-**Tasks:**
-
-- Extend `cv_templates` (MVP3 Phase 3) with a `template_type` column (`'cv' | 'cover_letter'`), or add a parallel `cover_letter_templates` table if you'd rather keep the admin UI fully separate — either is fine; reusing one table with a type column is the leaner option given it's the same compile pipeline either way.
-- Admin authors cover-letter `.tex` templates with a smaller placeholder set (`{{fullName}}`, `{{date}}`, `{{companyName}}`, `{{bodyText}}`).
-- Generation reuses MVP3 Phase 4's compilation pipeline exactly — same escaping function, same Docker sandbox, same job queue. No new security surface is introduced here; this phase is purely wiring, not new infrastructure.
-- `generated_cvs` (MVP3 Phase 5) gains a sibling `generated_cover_letters` table with the same shape (`template_id`, `field_values`, `pdf_url`, `status`, `error_message`).
-- **Frontend:** on a generated/edited cover letter, an optional "Export as PDF" action → template picker (cover-letter templates only) → same queued/compiling/ready flow as the CV Builder.
-
-> ✅ **Done when:** a user can export an edited cover letter draft as a correctly formatted PDF, using the exact same sandbox guarantees validated in MVP3 Phase 7 — no separate injection test suite needed here since nothing new was built, but re-run MVP3's suite against the cover-letter template path as a regression check.
-
-### MVP 4 — Phase 3: Pairing Cover Letters with Job Applications
-
-**Goal:** Make it obvious which cover letter (and which CV) went with which application.
+**Goal:** Export a filled cover letter as a PDF through the *identical* pipeline validated in MVP3 — same `escapeLatex`, same Docker sandbox, same queue, same live-preview path. No new security surface.
 
 **Tasks:**
 
-- `jobs` already has `cv_id` (MVP3 Phase 1); add `cover_letter_id uuid references cover_letters(id)`.
-- `PATCH /jobs/:id` accepts `cover_letter_id`.
-- Job Details shows both the CV used and the cover letter used, with links to view/edit either.
+- Define the **8 cover-letter placeholders** (a smaller set than the CV's 10): `{{fullName}}`, `{{headline}}`, `{{email}}`, `{{phone}}`, `{{date}}`, `{{companyName}}`, `{{recipientName}}`, `{{bodyText}}`. This list drives the build schema, the admin field reference, and the sample data — one source of truth, exactly like `CV_TEMPLATE_PLACEHOLDERS`.
+- `{{bodyText}}` is written as **paragraphs separated by blank lines**; the multi-line rule is the *same single rule* used for CV fields (newlines → `\\{}`), never a second, divergent implementation.
+- Reuse MVP3's compilation and live-preview services; add only cover-letter-shaped entry points (`buildCoverLetter`, `renderUserCoverLetterBuild`) and the `generated_cover_letters` persistence.
+- Carry forward the CV-builder bug fixes from the start: **placeholders substitute correctly even when braces touch them**; **one** multi-line rule; **admins see the first real LaTeX error** while users see a generic message; **`{{bodyText}}` inside an `itemize`/list environment is rejected with a clear message** (it can't expand safely there).
 
-> ✅ **Done when:** a job's details page clearly shows both artifacts used for that specific application, and changing either updates correctly.
+> ✅ **Done when:** a filled letter exports to a correctly formatted PDF via the same sandbox guarantees validated in MVP3 Phase 7, and MVP3's injection suite re-run against the cover-letter template path passes as a regression check (no separate suite needed — nothing new was built).
 
-### MVP 4 — Phase 4: Hardening
+### MVP 4 — Phase 3: AI Cover Letter Generation Service
 
-**Tasks:** cross-user isolation tests on `/jobs/:id/cover-letter*` and the export endpoints; confirm the AI-call cap and the compile rate limit both apply correctly to cover-letter actions (they share the caps with CV generation — don't let one feature's usage silently exempt the other from the same limits).
+**Goal:** Turn a job (saved or pasted) + the user's profile/CV into plain-text prose the fill step can drop into `{{bodyText}}`.
 
-> ✅ **Done when:** you've tried to break the new endpoints and nothing leaks cross-user data or bypasses the shared usage caps.
+**Tasks:**
 
-### MVP 4 — Phase 5: Rollout
+- `CoverLetterService.generate({ jobId | pastedDescription, tone, language })` — prompt built from job title/company/description (or the pasted text) + profile (MVP2) + CV text (MVP3); returns **plain-text prose** (not JSON, unlike the match service). `tone` and `language` steer the draft.
+- Enforces the **shared monthly AI-call cap** (`enforceMonthlyCap` / `recordCall`) — cover letters must not silently exempt themselves from the same budget CV/match use.
+- On regenerate over an edited letter: stash the current `content` into `previous_content` first, so the UI can offer **restore** (Phase 6). Regenerating never destroys an edited draft without the user confirming.
+- Escape/neutralize anything lifted from the job description before it's stored or rendered.
 
-**Tasks:** feature-flag if rolling out gradually; smoke-test on production: generate a draft → edit it → export as PDF → attach both CV and cover letter to a job → confirm both show correctly on the job's details page.
+> ✅ **Done when:** generating for a real job (or a pasted description) produces a coherent, job-specific draft in the requested tone/language, the shared cap is enforced, and the prior version is recoverable.
 
-> ✅ **Done when:** that walkthrough works on production with MVP1–3 unaffected.
+### MVP 4 — Phase 4: Admin Cover-Letter Templates
+
+**Goal:** Let admins author cover-letter `.tex` templates using the *same* split-view editor already built for CV templates — as a **"Cover letter" tab** on the existing Templates page, not a new screen.
+
+**Tasks:**
+
+- Reuse the MVP3 admin split-view editor; filter/label by `template_type`. Same escaping, same live-preview compile, same sandbox.
+- **Activation checklist** — a template can't be set active until it passes: a real (non-placeholder) name; **only the 8 allowed placeholders**; **only allowed packages**; and **at least one successful preview compile**.
+- **Error visibility:** the admin sees the **specific first LaTeX error**; end users only ever see a generic message (AGENTS.md §13 — never leak pdflatex logs or host paths).
+
+> ✅ **Done when:** an admin can author, live-preview, and activate a cover-letter template, and activation is blocked (with the real error shown to the admin) until the checklist passes.
+
+### MVP 4 — Phase 5: Standalone Letters + Manual/AI Fill Model
+
+**Goal:** The backend fill model — both modes write the **same 8 fields**, and the body can be rewritten on demand.
+
+**Tasks:**
+
+- Letters **not tied to a job** are first-class (`job_id` nullable from Phase 1). A user can start from scratch.
+- **Manual fill:** the user types each of the 8 fields directly; no AI call, no cap, **free**.
+- **AI fill:** generate the draft (Phase 3), then let the user edit any field. Both modes converge on the same `fields` jsonb + `body_text`.
+- **Body rewrite actions** on `body_text` (all AI, all Premium-gated in MVP5): **"rewrite shorter"**, **"more formal"**, **"translate"** (into the user's locale). Each keeps the previous body so it can be undone/restored.
+
+> ✅ **Done when:** the same letter can be produced fully manually or fully by AI, the rewrite actions work on the body without touching the other fields, and manual fill makes zero AI calls.
+
+### MVP 4 — Phase 6: Cover Letter Builder UI
+
+**Goal:** All the user-facing surface lives here — a dedicated area, not a corner of Job Details.
+
+**Sidebar & routes:**
+
+- New **Cover Letters** item right after CV Builder, with routes `/cover-letters` (list), `/cover-letters/new` (builder), `/cover-letters/:id` (open/edit).
+- Job Details gets a **"Create cover letter for this job"** button that opens the builder with that job preloaded (and an "Attach to job" action, below).
+
+**List page:** each letter shows its **title**, **template**, an **AI / Manual** badge, and an **edited** badge, with **Open**, **Download**, **Duplicate**, **Delete**. Empty state offers **"Start with AI"** and **"Start manually"**.
+
+**Builder — three steps:**
+
+1. **Pick a template** (cover-letter templates only).
+2. **Fill it** — a **Manual | AI** toggle. In AI mode: choose a saved job *or* paste a job description, plus **tone** and **language**. In manual mode: type each field. Both fill the same 8 fields.
+3. **Preview & export** — a **live split view** (same component as the CV Builder); the PDF button **explains why it's disabled** when it is (no template / empty body / compile in flight).
+
+**Polish:** autosave; an **unsaved-changes guard** on navigate-away; a **confirm dialog before regenerating over edited text** with **restore of the previous version**; and **"Attach to job"** (sets `jobs.cover_letter_id`, shown on the job's details page alongside the CV used).
+
+> ✅ **Done when:** a user can create a letter from the sidebar or from a job, fill it manually or with AI, watch a live preview, export a PDF, and attach it to a job — and regenerating over edited text always confirms and offers restore. **Never auto-sent or auto-attached anywhere.**
+
+### MVP 4 — Phase 7: Hardening
+
+**Tasks:** cross-user isolation tests on **every** cover-letter route (`/cover-letters*`, the AI generate/rewrite routes, and the export endpoints); confirm the **shared AI-call cap** and the **compile rate limit** both apply to cover-letter actions (they share caps with CV generation — one feature's usage must never exempt the other); placeholder/brace edge cases (touching braces, multi-line, `{{bodyText}}` in a list rejected); regenerate-with-restore keeps `previous_content`; manual fill provably makes no AI call.
+
+> ✅ **Done when:** you've tried to break the new endpoints and nothing leaks cross-user data, bypasses the shared usage caps, or silently overwrites an edited draft.
+
+### MVP 4 — Phase 8: Rollout
+
+**Tasks:** feature-flag if rolling out gradually; smoke-test on production: create a **standalone** letter manually → export PDF; create a letter **from a job** with **AI** fill → edit → rewrite shorter → export → **attach both CV and cover letter to a job** → confirm both show correctly on the job's details page; confirm **manual fill + export work on the free tier** while **AI actions are gated Premium** (wired in MVP5 Phase 3).
+
+> ✅ **Done when:** that walkthrough works on production with MVP1–3 unaffected, and a free user can complete the manual path end-to-end without hitting a paywall.
 
 ---
 
@@ -1159,7 +1218,8 @@ alter table users
 **Tasks:**
 
 - Gate `/jobs/:id/match`, `/cvs/:id/parse` behind **pro**.
-- Gate `/cvs/build` (MVP3 Phase 5), `/jobs/:id/cover-letter` + export (MVP4), `/companies/:name/history`, `/jobs/:id/similar`, `/jobs/:id/assistant/*` (MVP6) behind **premium**.
+- Gate `/cvs/build` (MVP3 Phase 5), `/companies/:name/history`, `/jobs/:id/similar`, `/jobs/:id/assistant/*` (MVP6) behind **premium**.
+- **Cover letters (MVP4):** manual fill + PDF export **stay free**; gate **only the AI actions** — generate (`/cover-letters/:id/generate`) and the body rewrites (shorter / more formal / translate) — behind **premium**. A free user can build and export a complete letter without touching AI.
 - Enforce the free tier's 50-job cap on `POST /jobs`.
 - Return a clear, consistent "upgrade required" response shape from every gated route, so the frontend can show one reusable upgrade prompt rather than custom handling per feature.
 
@@ -1357,8 +1417,8 @@ alter table users add column locale text not null default 'en';
 
 **Tasks:**
 
-- Use `cv_templates.language` (MVP3 Phase 3) and the cover-letter templates' equivalent (MVP4 Phase 2) to show only the user's locale's templates in the CV Builder and Cover Letter export gallery.
-- Pass `locale` into the AI prompts for job matching (MVP2 Phase 2) and cover letter generation (MVP4 Phase 1) so matched/missing skill labels and generated drafts come back in the right language.
+- Use `cv_templates.language` (MVP3 Phase 3) and the cover-letter templates' equivalent (MVP4 Phase 4) to show only the user's locale's templates in the CV Builder and Cover Letter export gallery.
+- Pass `locale` into the AI prompts for job matching (MVP2 Phase 2) and cover letter generation (MVP4 Phase 3) so matched/missing skill labels and generated drafts come back in the right language.
 - Admin template management gets a language filter and a "Duplicate as…" action to help admins create a French variant from an English template.
 
 > ✅ **Done when:** a French-locale user sees only French templates, generates a French cover letter, and sees match-skill labels in French.
@@ -1389,7 +1449,8 @@ MVP 1 (0–12)   Capture → Kanban → Admin → Dashboard home → Google auth
 MVP 2 (0–7)    Profile → AI Match (typed skills) → Reminders → Analytics → Company History → Harden → Rollout
 MVP 3 (0–8)    CV Upload/Parse → Admin LaTeX Templates → Docker Sandbox Compiler → CV Builder UI →
                Match Enrichment → Harden → Rollout
-MVP 4 (0–5)    AI Cover Letters → LaTeX Export (reuses MVP3 sandbox) → CV+Letter Pairing → Harden → Rollout
+MVP 4 (0–8)    Data Model → LaTeX Export (reuses MVP3) → AI Generation → Admin Templates →
+               Manual/AI Fill + Standalone → Builder UI → Harden → Rollout
 MVP 5 (0–6)    Tiers → Plan Model/Guard → Stripe → Feature Gating → Billing UI → Harden → Rollout
 MVP 6 (0–8)    App. Memory → Duplicate Detection → Similar Jobs → Comparison → Advanced Assistant →
                Expanded Platforms → Harden/Privacy → Rollout

@@ -17,6 +17,7 @@ const UPDATABLE_JOB_FIELDS = new Set([
   'status',
   'notes',
   'cv_id',
+  'cover_letter_id',
 ]);
 
 // Treat a missing, empty, or whitespace-only url as NULL. The unique dedup index
@@ -43,8 +44,8 @@ export class JobsRepository {
     // exempt (partial index) so multiple url-less manual entries are allowed.
     const result = await this.db.query(
       `
-      INSERT INTO jobs (user_id, title, company, location, url, source, description, salary, employment_type, status, notes, cv_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      INSERT INTO jobs (user_id, title, company, location, url, source, description, salary, employment_type, status, notes, cv_id, cover_letter_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       ON CONFLICT (user_id, url) WHERE url IS NOT NULL
       DO UPDATE SET updated_at = now()
       RETURNING *
@@ -62,6 +63,7 @@ export class JobsRepository {
         data.status || 'SAVED',
         data.notes ?? null,
         data.cv_id ?? null,
+        data.cover_letter_id ?? null,
       ],
     );
     return result.rows[0];

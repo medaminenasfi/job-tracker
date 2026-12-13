@@ -21,9 +21,32 @@ export const CV_TEMPLATE_PLACEHOLDERS = [
   'education',
   'certificates',
   'skills',
+  // Cover-letter-specific placeholders (MVP4 Phase 2). They live in the same
+  // single list so mergeTemplate/validateTemplateSource accept them and the
+  // admin catalogue documents them.
+  'date',
+  'companyName',
+  'bodyText',
 ] as const;
 
 export type CvTemplatePlaceholder = (typeof CV_TEMPLATE_PLACEHOLDERS)[number];
+
+// Cover-letter templates use a smaller, fixed placeholder set. It lives here
+// (next to the CV list) so validateTemplateSource can validate both types and
+// the build schema imports it from a single source of truth.
+export const COVER_LETTER_PLACEHOLDERS = [
+  'fullName',
+  'headline',
+  'email',
+  'phone',
+  'date',
+  'companyName',
+  'recipientName',
+  'bodyText',
+] as const;
+
+export type CoverLetterPlaceholder =
+  (typeof COVER_LETTER_PLACEHOLDERS)[number];
 
 const PLACEHOLDER_SET = new Set<string>(CV_TEMPLATE_PLACEHOLDERS);
 
@@ -354,7 +377,10 @@ function assertAllowedPackages(source: string): void {
  * since TeX never executes a comment.
  * Returns the distinct placeholders the template uses.
  */
-export function validateTemplateSource(source: string): string[] {
+export function validateTemplateSource(
+  source: string,
+  templateType: 'cv' | 'cover_letter' = 'cv',
+): string[] {
   const code = codeWithoutComments(source);
   const forbidden = code.match(FORBIDDEN_LATEX_PATTERN)?.[0];
   if (forbidden) {
@@ -364,10 +390,23 @@ export function validateTemplateSource(source: string): string[] {
   }
   assertAllowedPackages(code);
   const placeholders = extractPlaceholders(source);
-  const unknown = placeholders.filter((name) => !PLACEHOLDER_SET.has(name));
+  const allowed: readonly string[] =
+    templateType === 'cover_letter'
+      ? COVER_LETTER_PLACEHOLDERS
+      : CV_TEMPLATE_PLACEHOLDERS;
+  const unknown = placeholders.filter((name) => !allowed.includes(name));
   if (unknown.length > 0) {
     throw new LatexTemplateError(
-      `Unknown placeholder ${unknown[0]} — allowed: ${CV_TEMPLATE_PLACEHOLDERS.map((p) => `{{${p}}}`).join(', ')}`,
+      `Unknown placeholder ${unknown[0]} — allowed: ${allowed.map((p) => `{{${p}}}`).join(', ')}`,
+    );
+  }
+  if (
+    templateType === 'cover_letter' &&
+    placeholders.includes('bodyText') &&
+    /\\(?:begin|item)\s*\{?\s*(?:itemize|enumerate|description)/.test(code)
+  ) {
+    throw new LatexTemplateError(
+      '{{bodyText}} cannot appear inside itemize/enumerate/description — use it as plain paragraphs',
     );
   }
   return [...new Set(placeholders)];
@@ -392,6 +431,10 @@ export const CV_TEMPLATE_SAMPLE_DATA: Record<CvTemplatePlaceholder, string> = {
   certificates:
     'AWS Certified Solutions Architect (2023)\nCertified Kubernetes Administrator (2022)',
   skills: 'TypeScript, React, Node.js, PostgreSQL, Docker',
+  date: '7 October 2026',
+  companyName: 'Analytical Engines Ltd',
+  bodyText:
+    'Dear Hiring Manager,\n\nI am writing to express my interest in the Senior Engineer role. With 8 years of experience building dependable web platforms, I believe I would be a strong addition to your team.\n\nKind regards,\nAda Lovelace',
 };
 
 // Human documentation for each placeholder, shared by the admin field-reference
@@ -444,6 +487,21 @@ export const CV_TEMPLATE_FIELD_META: Record<
   skills: {
     label: 'Skills',
     hint: 'Comma-separated, or one skill group per line',
+    multiline: true,
+  },
+  date: {
+    label: 'Date',
+    hint: 'The date at the top of the cover letter, e.g. 7 October 2026',
+    multiline: false,
+  },
+  companyName: {
+    label: 'Company name',
+    hint: 'The recipient company, e.g. Analytical Engines Ltd',
+    multiline: false,
+  },
+  bodyText: {
+    label: 'Body text',
+    hint: 'The main body of the cover letter; each newline becomes its own line in the PDF',
     multiline: true,
   },
 };

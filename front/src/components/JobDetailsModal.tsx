@@ -9,10 +9,11 @@ import {
 } from '@tanstack/react-query';
 import { ExternalLink, MapPin, X } from 'lucide-react';
 import { apiFetch, apiJson } from '@/lib/api';
-import { Cv, Job, JobNote, JobStatus } from '@/lib/types';
+import { Cv, CoverLetter, Job, JobNote, JobStatus } from '@/lib/types';
 import { ButtonLoader } from '@/components/ui/Loading';
 import { StatusBadge } from '@/components/ui/Badge';
 import { JobDescription } from '@/components/JobDescription';
+import { CoverLetterSection } from '@/components/CoverLetterSection';
 import { DEFAULT_STATUS_NAMES, statusLabel, useJobStatuses } from '@/lib/useJobStatuses';
 
 interface JobDetailsModalProps {
@@ -29,11 +30,33 @@ export function JobDetailsModal({ job, isOpen, onClose }: JobDetailsModalProps) 
     queryFn: () => apiJson('/api/cvs'),
   });
 
+  const { data: coverLetters = [] } = useQuery<CoverLetter[]>({
+    queryKey: ['coverLetters', job?.id],
+    queryFn: () => apiJson(`/api/jobs/${job?.id}/cover-letters`),
+    enabled: !!job?.id,
+  });
+
   // Sync the local CV selection when a different job is opened.
   const [cvId, setCvId] = useState(job?.cv_id ?? '');
   useEffect(() => {
     setCvId(job?.cv_id ?? '');
   }, [job?.id, job?.cv_id]);
+
+  const [coverLetterId, setCoverLetterId] = useState(job?.cover_letter_id ?? '');
+  useEffect(() => {
+    setCoverLetterId(job?.cover_letter_id ?? '');
+  }, [job?.id, job?.cover_letter_id]);
+
+  const coverLetterMutation = useMutation({
+    mutationFn: (nextId: string | null) =>
+      apiJson(`/api/jobs/${jobId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ cover_letter_id: nextId }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['jobs'] });
+    },
+  });
 
   const cvMutation = useMutation({
     mutationFn: (nextCvId: string | null) =>
@@ -411,6 +434,28 @@ export function JobDetailsModal({ job, isOpen, onClose }: JobDetailsModalProps) 
                   </option>
                 ))}
               </select>
+
+              <label className="text-xs font-medium text-muted-foreground" htmlFor="job-cover-letter">
+                Cover letter:
+              </label>
+              <select
+                id="job-cover-letter"
+                value={coverLetterId}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setCoverLetterId(next);
+                  coverLetterMutation.mutate(next || null);
+                }}
+                className="rounded-lg border border-input px-2 py-1 text-sm text-foreground focus:outline-none focus:border-ring"
+              >
+                <option value="">None</option>
+                {coverLetters.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {new Date(l.generated_at).toLocaleString()}
+                    {l.edited ? ' (edited)' : ''}
+                  </option>
+                ))}
+              </select>
             </div>
           </section>
 
@@ -477,6 +522,17 @@ export function JobDetailsModal({ job, isOpen, onClose }: JobDetailsModalProps) 
               <JobDescription value={job.description} />
             </div>
           </section>
+
+          {jobId && <CoverLetterSection jobId={jobId} />}
+
+          <div className="mb-6">
+            <a
+              href={`/cover-letters/new?job=${jobId ?? ''}`}
+              className="text-sm text-accent underline"
+            >
+              Create cover letter for this job →
+            </a>
+          </div>
 
           <section className="mb-6">
             <div className="mb-3 flex items-center justify-between gap-3">

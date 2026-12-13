@@ -14,7 +14,11 @@ import {
   LatexCompilerService,
   type BuildFieldValues,
 } from './latex-compiler.service';
-import { buildCvSchema } from './latex-build.schemas';
+import {
+  buildCvSchema,
+  buildCoverLetterSchema,
+  type GeneratedCoverLetterRow,
+} from './latex-build.schemas';
 
 export type BuildStatus = 'queued' | 'compiling' | 'ready' | 'failed';
 
@@ -52,6 +56,7 @@ export interface CvTemplateSummary {
   description: string | null;
   preview_image_url: string | null;
   language: string;
+  latex_source: string;
 }
 
 const GENERIC_ERRORS: Record<string, string> = {
@@ -80,11 +85,32 @@ export class LatexBuildService implements OnModuleInit {
   // source (admins are the only ones who may read that).
   async listActiveTemplates(): Promise<CvTemplateSummary[]> {
     const result = await this.db.query(
-      `SELECT id, name, description, preview_image_url, language
-         FROM cv_templates WHERE is_active = true
+      `SELECT id, name, description, preview_image_url, language, latex_source
+         FROM cv_templates WHERE is_active = true AND template_type = 'cv'
         ORDER BY created_at DESC`,
     );
     return result.rows as CvTemplateSummary[];
+  }
+
+  async getActiveCoverLetterTemplates(): Promise<CvTemplateSummary[]> {
+    const result = await this.db.query(
+      `SELECT id, name, description, preview_image_url, language, latex_source
+         FROM cv_templates WHERE is_active = true AND template_type = 'cover_letter'
+        ORDER BY created_at DESC`,
+    );
+    return result.rows as CvTemplateSummary[];
+  }
+
+  async getActiveCoverLetterTemplate(templateId: string): Promise<BuildTemplate> {
+    const result = await this.db.query(
+      `SELECT id, name, latex_source FROM cv_templates
+       WHERE id = $1 AND is_active = true AND template_type = 'cover_letter'`,
+      [templateId],
+    );
+    const template = result.rows[0] as
+      { id: string; name: string; latex_source: string } | undefined;
+    if (!template) throw new NotFoundException('Cover letter template not found');
+    return template;
   }
 
   // A restart kills any in-flight compile; the row would otherwise sit in
@@ -93,6 +119,13 @@ export class LatexBuildService implements OnModuleInit {
     await this.db
       .query(
         `UPDATE generated_cvs
+            SET status = 'failed', error_message = 'Compilation was interrupted'
+          WHERE status IN ('queued', 'compiling')`,
+      )
+      .catch(() => undefined);
+    await this.db
+      .query(
+        `UPDATE generated_cover_letters
             SET status = 'failed', error_message = 'Compilation was interrupted'
           WHERE status IN ('queued', 'compiling')`,
       )
@@ -271,6 +304,122 @@ export class LatexBuildService implements OnModuleInit {
       id,
       userId,
     ]);
+    try {
+      await unlink(join(this.storageDir, `${id}.pdf`));
+    } catch {
+      // No stored PDF (never compiled) — fine.
+    }
+    return { deleted: true };
+  }
+
+  // ==================== COVER LETTER BUILDS (MVP4 Phase 2) ====================
+
+  // Build a cover letter PDF using a cover_letter template.
+  async buildCoverLetter(userId: string, data: unknown) {
+    await this.compiler.assertAvailable();
+    const parsed = buildCoverLetterSchema.safeParse(data ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid input',
+      );
+    }
+    const template = await this.getActiveCoverLetterTemplate(parsed.data.template_id);
+    const result = await this.db.query(
+      `INSERT INTO generated_cover_letters (id, user_id, template_id, field_values, status)
+       VALUES ($1, $2, $3, $4, 'queued')
+       RETURNING id, user_id, template_id, field_values, pdf_url, status,
+                 error_message, created_at`,
+      [randomUUID(), userId, template.id, JSON.stringify(parsed.data.fields)],
+    );
+    const row = result.rows[0] as GeneratedCoverLetterRow;
+
+    void this.enqueueCoverLetter(row, template);
+    return row;
+  }
+
+  async findCoverLetter(userId: string, id: string) {
+    const result = await this.db.query(
+      `SELECT id, user_id, template_id, field_values, pdf_url, status,
+              error_message, created_at
+       FROM generated_cover_letters WHERE id = $1 AND user_id = $2`,
+      [id, userId],
+    );
+    const row = result.rows[0] as GeneratedCoverLetterRow | undefined;
+    if (!row) throw new NotFoundException('Generated cover letter not found');
+    return row;
+  }
+
+  private async enqueueCoverLetter(
+    row: GeneratedCoverLetterRow,
+    template: BuildTemplate,
+  ) {
+    await new Promise<void>((resolve) => {
+      const start = () => {
+        this.active++;
+        void this.processCoverLetter(row, template).finally(() => {
+          this.active--;
+          this.pending.shift()?.();
+          resolve();
+        });
+      };
+      if (this.active < MAX_CONCURRENT_COMPILES) start();
+      else this.pending.push(start);
+    });
+  }
+
+  private async processCoverLetter(row: GeneratedCoverLetterRow, template: BuildTemplate) {
+    await this.setCoverLetterStatus(row.id, row.user_id, 'compiling');
+    try {
+      const outcome = await this.compiler.compile(template.latex_source, row.field_values);
+      if (!outcome.ok) {
+        await this.setCoverLetterStatus(
+          row.id,
+          row.user_id,
+          'failed',
+          GENERIC_ERRORS[outcome.reason] ?? 'Compilation failed.',
+        );
+        return;
+      }
+      await mkdir(this.storageDir, { recursive: true });
+      await writeFile(join(this.storageDir, `${row.id}.pdf`), outcome.pdf);
+      await this.db.query(
+        `UPDATE generated_cover_letters
+            SET status = 'ready', pdf_url = $1, error_message = NULL
+          WHERE id = $2 AND user_id = $3`,
+        [`/api/cover-letters/build/${row.id}/file`, row.id, row.user_id],
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Cover letter build ${row.id} failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      await this.setCoverLetterStatus(
+        row.id,
+        row.user_id,
+        'failed',
+        GENERIC_ERRORS.sandbox_unavailable,
+      );
+    }
+  }
+
+  private async setCoverLetterStatus(
+    id: string,
+    userId: string,
+    status: BuildStatus,
+    errorMessage?: string,
+  ) {
+    await this.db.query(
+      `UPDATE generated_cover_letters SET status = $1, error_message = $2
+       WHERE id = $3 AND user_id = $4`,
+      [status, errorMessage ?? null, id, userId],
+    );
+  }
+
+  async removeCoverLetter(userId: string, id: string) {
+    await this.findCoverLetter(userId, id);
+    await this.db.query(
+      'DELETE FROM generated_cover_letters WHERE id = $1 AND user_id = $2',
+      [id, userId],
+    );
     try {
       await unlink(join(this.storageDir, `${id}.pdf`));
     } catch {

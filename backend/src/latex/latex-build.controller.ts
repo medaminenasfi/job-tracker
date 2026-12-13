@@ -16,6 +16,10 @@ import { Response } from 'express';
 import { LatexBuildService } from './latex-build.service';
 import { LatexPreviewService, previewDataUrl } from './latex-preview.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import {
+  buildCoverLetterSchema,
+  BuildCoverLetterInput,
+} from './latex-build.schemas';
 
 @UseGuards(JwtAuthGuard)
 @Controller('cvs/build')
@@ -73,5 +77,53 @@ export class LatexBuildController {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="cv-${id}.pdf"`);
     createReadStream(filePath).pipe(res);
+  }
+
+  // ==================== COVER LETTER BUILDS (MVP4 Phase 2) ====================
+
+  @Post('cover-letter')
+  @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
+  async buildCoverLetter(@Request() req: { user: { id: string } }, @Body() body: unknown) {
+    return this.builds.buildCoverLetter(req.user.id, body);
+  }
+
+  @Post('cover-letter/preview')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async previewCoverLetter(
+    @Request() req: { user: { id: string } },
+    @Body() body: unknown,
+  ) {
+    const result = await this.previews.renderUserCoverLetterBuild(
+      req.user.id,
+      body,
+    );
+    return { image: previewDataUrl(result.png), cached: result.cached };
+  }
+
+  @Get('cover-letter/:id')
+  async findCoverLetter(@Request() req: { user: { id: string } }, @Param('id') id: string) {
+    return this.builds.findCoverLetter(req.user.id, id);
+  }
+
+  @Get('cover-letter/:id/file')
+  async downloadCoverLetter(
+    @Request() req: { user: { id: string } },
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const build = await this.builds.findCoverLetter(req.user.id, id);
+    const filePath = join(this.builds.storageDir, `${id}.pdf`);
+    if (build.status !== 'ready' || !existsSync(filePath)) {
+      res.status(404).json({ message: 'PDF not ready' });
+      return;
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="cover-letter-${id}.pdf"`);
+    createReadStream(filePath).pipe(res);
+  }
+
+  @Delete('cover-letter/:id')
+  removeCoverLetter(@Request() req: { user: { id: string } }, @Param('id') id: string) {
+    return this.builds.removeCoverLetter(req.user.id, id);
   }
 }

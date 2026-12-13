@@ -185,6 +185,38 @@ describe('validateTemplateSource', () => {
     );
   });
 
+  it('validates cover-letter templates against the cover-letter placeholder set', () => {
+    const ok = 'Name: {{fullName}}\n{{bodyText}}';
+    expect(validateTemplateSource(ok, 'cover_letter')).toEqual([
+      'fullName',
+      'bodyText',
+    ]);
+    // CV-only placeholder (skills) is not valid in a cover-letter template.
+    expect(() => validateTemplateSource('{{skills}}', 'cover_letter')).toThrow(
+      /Unknown placeholder skills/,
+    );
+    // Cover-letter-only placeholder (recipientName) is not valid in a CV.
+    expect(() => validateTemplateSource('{{recipientName}}', 'cv')).toThrow(
+      /Unknown placeholder recipientName/,
+    );
+  });
+
+  it('rejects {{bodyText}} inside itemize/enumerate/description (clear error)', () => {
+    const source =
+      '\\begin{itemize}\n\\item {{bodyText}}\n\\end{itemize}';
+    expect(() => validateTemplateSource(source, 'cover_letter')).toThrow(
+      /bodyText.*itemize/,
+    );
+    const desc = '\\begin{description}\n\\item[A] {{bodyText}}\n\\end{description}';
+    expect(() => validateTemplateSource(desc, 'cover_letter')).toThrow(
+      /bodyText/,
+    );
+    // Same token as plain paragraphs is fine.
+    expect(() =>
+      validateTemplateSource('First.\n\n{{bodyText}}', 'cover_letter'),
+    ).not.toThrow();
+  });
+
   it.each([
     ['\\input{/etc/passwd}'],
     ['\\immediate\\write18{rm -rf /}'],

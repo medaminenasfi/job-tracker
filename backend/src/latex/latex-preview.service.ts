@@ -14,12 +14,16 @@ import {
   type PreviewOutcome,
 } from './latex-compiler.service';
 import { LatexBuildService } from './latex-build.service';
-import { buildCvSchema } from './latex-build.schemas';
+import {
+  buildCvSchema,
+  buildCoverLetterSchema,
+} from './latex-build.schemas';
 import type { LatexFailure } from './latex-log';
 import {
   CV_TEMPLATE_SAMPLE_DATA,
   type CvTemplatePlaceholder,
 } from './latex-template';
+import { COVER_LETTER_TEMPLATE_SAMPLE_DATA } from './latex-build.schemas';
 
 export interface PreviewResult {
   /** Rasterized first page, returned to the caller as a base64 data URL. */
@@ -124,6 +128,32 @@ export class LatexPreviewService {
   }
 
   /**
+   * Cover-letter preview (MVP4 Phase 2): same pipeline as the CV preview, but
+   * validates the cover-letter payload and resolves a template_type =
+   * 'cover_letter' template server-side.
+   */
+  async renderUserCoverLetterBuild(
+    userId: string,
+    data: unknown,
+  ): Promise<PreviewResult> {
+    await this.compiler.assertAvailable();
+    const parsed = buildCoverLetterSchema.safeParse(data ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid input',
+      );
+    }
+    const template = await this.builds.getActiveCoverLetterTemplate(
+      parsed.data.template_id,
+    );
+    const fields = parsed.data.fields;
+    const key = hash(`cover-letter:${template.id}:${stableFields(fields)}`);
+    return this.render(`user:${userId}`, key, () =>
+      this.compiler.compilePreview(template.latex_source, fields),
+    );
+  }
+
+  /**
    * Admin template-editor preview: renders the (already validated) in-progress
    * LaTeX source against the shared sample data so an admin sees a realistic
    * document while editing, before saving or activating it.
@@ -131,11 +161,19 @@ export class LatexPreviewService {
   async renderAdminPreview(
     adminId: string,
     source: string,
+    templateType: 'cv' | 'cover_letter' = 'cv',
   ): Promise<PreviewResult> {
     await this.compiler.assertAvailable();
     const key = hash(`admin:${source}`);
+    const sample =
+      templateType === 'cover_letter'
+        ? COVER_LETTER_TEMPLATE_SAMPLE_DATA
+        : CV_TEMPLATE_SAMPLE_DATA;
     return this.render(`admin:${adminId}`, key, () =>
-      this.compiler.compilePreview(source, CV_TEMPLATE_SAMPLE_DATA),
+      this.compiler.compilePreview(
+        source,
+        sample as Partial<Record<CvTemplatePlaceholder, string>>,
+      ),
     );
   }
 

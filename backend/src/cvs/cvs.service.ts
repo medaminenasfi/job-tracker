@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { z } from 'zod';
 import pdfParse from 'pdf-parse';
 import * as mammoth from 'mammoth';
@@ -21,7 +21,8 @@ import {
   PdfTextToolMissingError,
 } from './pdf-text';
 import { stripControlChars } from '../common/text-sanitize';
-import { generatedCvDir } from '../latex/latex-build.service';
+// storage directory for generated CV PDFs (mirrors LatexBuildService.storageDir)
+const generatedCvDir = () => join(resolve(), 'storage', 'latex');
 
 const parseMethodSchema = z.enum(['rule', 'ai']);
 

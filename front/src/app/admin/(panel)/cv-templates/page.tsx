@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, ImageOff } from 'lucide-react';
 import { apiJson } from '@/lib/api';
-import { AdminCvTemplate, TemplateLanguage } from '@/lib/types';
+import { AdminCvTemplate, TemplateLanguage, TemplateType } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { Toast, useToast } from '@/components/Toast';
@@ -59,6 +59,7 @@ interface FormState {
   description: string;
   previewImageUrl: string;
   language: TemplateLanguage;
+  templateType: TemplateType;
   isActive: boolean;
   latexSource: string;
 }
@@ -69,6 +70,7 @@ const emptyForm: FormState = {
   description: '',
   previewImageUrl: '',
   language: 'en',
+  templateType: 'cv',
   isActive: true,
   latexSource: DEFAULT_SOURCE,
 };
@@ -107,6 +109,7 @@ export default function AdminCvTemplatesPage() {
         description: state.description,
         preview_image_url: state.previewImageUrl,
         language: state.language,
+        template_type: state.templateType,
         is_active: state.isActive,
         latex_source: state.latexSource,
       });
@@ -151,6 +154,7 @@ export default function AdminCvTemplatesPage() {
         description: template.description ?? '',
         previewImageUrl: template.preview_image_url ?? '',
         language: template.language,
+        templateType: template.template_type ?? 'cv',
         isActive: template.is_active,
         latexSource: template.latex_source ?? '',
       });
@@ -239,6 +243,18 @@ export default function AdminCvTemplatesPage() {
                   >
                     <option value="en">English (en)</option>
                     <option value="fr">French (fr)</option>
+                  </Select>
+                )}
+              </Field>
+              <Field label="Template type" hint="CV templates appear in the CV Builder; cover letter templates in the cover letter export.">
+                {(id) => (
+                  <Select
+                    id={id}
+                    value={form.templateType}
+                    onChange={(e) => update({ templateType: e.target.value as TemplateType })}
+                  >
+                    <option value="cv">CV</option>
+                    <option value="cover_letter">Cover letter</option>
                   </Select>
                 )}
               </Field>
@@ -471,6 +487,7 @@ export default function AdminCvTemplatesPage() {
               <tr>
                 <th className="px-4 py-3 font-medium">Name</th>
                 <th className="px-4 py-3 font-medium">Language</th>
+                <th className="px-4 py-3 font-medium">Type</th>
                 <th className="px-4 py-3 font-medium">Source</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Created</th>
@@ -502,6 +519,9 @@ export default function AdminCvTemplatesPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{t.language}</td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    {t.template_type === 'cover_letter' ? 'Cover letter' : 'CV'}
+                  </td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {t.latex_length ? `${t.latex_length} chars` : '—'}
                   </td>

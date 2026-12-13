@@ -83,7 +83,7 @@ describe('JobsRepository.create', () => {
     await repo.create('user-1', { title: 'Eng', company: 'Acme' });
     const [, values] = query.mock.calls[0];
     // [user_id, title, company, location, url, source, description,
-    //  salary, employment_type, status, notes, cv_id]
+    //  salary, employment_type, status, notes, cv_id, cover_letter_id]
     expect(values).toEqual([
       'user-1',
       'Eng',
@@ -95,6 +95,7 @@ describe('JobsRepository.create', () => {
       null,
       null,
       'SAVED',
+      null,
       null,
       null,
     ]);

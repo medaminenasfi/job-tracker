@@ -301,5 +301,88 @@ export class DbService implements OnModuleInit, OnModuleDestroy {
 
       CREATE INDEX IF NOT EXISTS idx_generated_cvs_user_id ON generated_cvs(user_id, created_at DESC);
     `);
+
+    // MVP4 Phase 1 — cover letter drafts stored per job
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS cover_letters (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        job_id uuid NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        content text NOT NULL,
+        generated_at timestamptz DEFAULT now(),
+        edited boolean DEFAULT false
+      );
+    `);
+
+    await this.pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_cover_letters_job_id ON cover_letters(job_id);
+    `);
+
+    // MVP4 Phase 1 (9-phase redesign) — evolve cover_letters from a job-attached
+    // AI draft into a first-class artifact: it can exist standalone, be filled
+    // manually or by AI, carry the 8 template fields, and keep a prior version
+    // so a regenerate can be undone. ADDITIVE ONLY — no existing column is
+    // dropped or rewritten, and existing rows keep all their current values.
+    await this.pool.query(`
+      ALTER TABLE cover_letters ADD COLUMN IF NOT EXISTS user_id uuid REFERENCES users(id) ON DELETE CASCADE;
+      ALTER TABLE cover_letters ADD COLUMN IF NOT EXISTS title text;
+      ALTER TABLE cover_letters ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'ai' CHECK (source IN ('ai', 'manual'));
+      ALTER TABLE cover_letters ADD COLUMN IF NOT EXISTS template_id uuid REFERENCES cv_templates(id) ON DELETE SET NULL;
+      ALTER TABLE cover_letters ADD COLUMN IF NOT EXISTS fields jsonb NOT NULL DEFAULT '{}';
+      ALTER TABLE cover_letters ADD COLUMN IF NOT EXISTS body_text text NOT NULL DEFAULT '';
+      ALTER TABLE cover_letters ADD COLUMN IF NOT EXISTS previous_content text;
+      ALTER TABLE cover_letters ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
+    `);
+
+    // A cover letter may now exist without a job. Existing rows keep their job_id.
+    await this.pool.query(`
+      ALTER TABLE cover_letters ALTER COLUMN job_id DROP NOT NULL;
+    `);
+
+    // Manual letters carry their prose in body_text and may leave content empty,
+    // so content keeps its NOT NULL constraint but gains a safe default.
+    await this.pool.query(`
+      ALTER TABLE cover_letters ALTER COLUMN content SET DEFAULT '';
+    `);
+
+    // Backfill ownership for pre-existing rows from their job. This only fills
+    // the NEW user_id column (never touches existing data); rows whose job is
+    // already gone simply stay NULL and are ignored by user-scoped queries.
+    await this.pool.query(`
+      UPDATE cover_letters cl SET user_id = j.user_id
+      FROM jobs j WHERE cl.user_id IS NULL AND cl.job_id = j.id;
+    `);
+
+    await this.pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_cover_letters_user_id ON cover_letters(user_id, generated_at DESC);
+    `);
+
+    // MVP4 Phase 2 — template_type for cv vs cover_letter templates
+    await this.pool.query(`
+      ALTER TABLE cv_templates ADD COLUMN IF NOT EXISTS template_type text NOT NULL DEFAULT 'cv'
+      CHECK (template_type IN ('cv', 'cover_letter'));
+    `);
+
+    // MVP4 Phase 3 — which cover letter was used for this application.
+    await this.pool.query(`
+      ALTER TABLE jobs ADD COLUMN IF NOT EXISTS cover_letter_id uuid REFERENCES cover_letters(id) ON DELETE SET NULL;
+    `);
+
+    // MVP4 Phase 2 — generated cover letters (sibling to generated_cvs)
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS generated_cover_letters (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        template_id uuid NOT NULL REFERENCES cv_templates(id) ON DELETE RESTRICT,
+        field_values jsonb NOT NULL,
+        pdf_url text,
+        status text NOT NULL DEFAULT 'queued',
+        error_message text,
+        created_at timestamptz DEFAULT now()
+      );
+    `);
+
+    await this.pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_generated_cover_letters_user_id ON generated_cover_letters(user_id, created_at DESC);
+    `);
   }
 }

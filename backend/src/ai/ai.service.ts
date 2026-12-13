@@ -28,7 +28,7 @@ export class AiService {
   }
 
   private get model() {
-    return process.env.AI_MODEL ?? 'qwen/qwen3.8-27b:free';
+    return process.env.AI_MODEL ?? 'google/gemma-4-26b-a4b-it:free';
   }
 
   private get monthlyCap() {
@@ -176,5 +176,70 @@ export class AiService {
       );
     }
     return new ServiceUnavailableException('AI request failed');
+  }
+
+  // Simple text completion for non-JSON responses (e.g., cover letters)
+  async completeText(prompt: string): Promise<string> {
+    if (!this.apiKey) {
+      throw new ServiceUnavailableException('AI provider is not configured');
+    }
+    let res: Response;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this.apiKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://jobtracker.local',
+          },
+          body: JSON.stringify({
+            model: this.model,
+            messages: [{ role: 'user', content: prompt }],
+          }),
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+      } catch (err) {
+        if (attempt < MAX_ATTEMPTS - 1) {
+          this.logger.warn(
+            `AI provider request error (${describeError(err)}), retrying (${attempt + 1}/${MAX_ATTEMPTS - 1})`,
+          );
+          await backoff(attempt);
+          continue;
+        }
+        this.logger.warn(`AI provider request failed: ${describeError(err)}`);
+        throw this.providerError(err);
+      }
+      const retryable = res.status === 429 || res.status >= 500;
+      if (!retryable || attempt >= MAX_ATTEMPTS - 1) break;
+      this.logger.warn(
+        `AI provider ${res.status}, retrying (${attempt + 1}/${MAX_ATTEMPTS - 1})`,
+      );
+      await backoff(attempt);
+    }
+    if (!res.ok) {
+      this.logger.warn(`AI provider returned ${res.status}`);
+      if (res.status === 429) {
+        throw new HttpException(
+          'AI provider is rate limited. Try again in a minute.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      throw new ServiceUnavailableException(
+        `AI request failed (provider status ${res.status})`,
+      );
+    }
+    let body: { choices?: { message?: { content?: string } }[] };
+    try {
+      body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    } catch (err) {
+      this.logger.warn(`AI provider response unreadable: ${describeError(err)}`);
+      throw this.providerError(err);
+    }
+    const content = body.choices?.[0]?.message?.content;
+    if (!content) {
+      throw new ServiceUnavailableException('AI returned empty response');
+    }
+    return content;
   }
 }

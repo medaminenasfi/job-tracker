@@ -106,13 +106,18 @@ export class AdminController {
   // CV templates are written by admins only — no user-facing endpoint ever
   // accepts latex_source.
   @Get('cv-templates/placeholders')
-  getCvTemplatePlaceholders() {
-    return this.adminService.getCvTemplatePlaceholders();
+  getCvTemplatePlaceholders(@Query('type') type?: string) {
+    return this.adminService.getCvTemplatePlaceholders(type);
   }
 
   @Get('cv-templates')
   listCvTemplates(@Query() query: unknown) {
     return this.adminService.listCvTemplates(query);
+  }
+
+  @Get('cv-templates/cover-letters')
+  listCoverLetterTemplates(@Query() query: unknown) {
+    return this.adminService.listCoverLetterTemplates(query);
   }
 
   @Get('cv-templates/:id')

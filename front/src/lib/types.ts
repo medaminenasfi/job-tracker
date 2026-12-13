@@ -44,6 +44,7 @@ export interface Job {
   follow_up_at?: string | null;
   follow_up_sent?: boolean | null;
   cv_id?: string | null;
+  cover_letter_id?: string | null;
   saved_at?: string;
   applied_at?: string;
   created_at?: string;
@@ -162,11 +163,14 @@ export interface AdminCvTemplate {
   latex_source?: string;
   language: TemplateLanguage;
   is_active: boolean;
+  template_type?: TemplateType;
   created_by?: string | null;
   created_by_email?: string | null;
   created_at: string;
   latex_length?: number | null;
 }
+
+export type TemplateType = 'cv' | 'cover_letter';
 
 // ---- CV builder (MVP3 Phase 5) ----
 
@@ -215,6 +219,48 @@ export type CvTemplateField =
   | 'education'
   | 'certificates'
   | 'skills';
+
+// The fixed placeholder set a cover-letter template may use.
+// The 8 cover-letter placeholders (mirrors backend COVER_LETTER_PLACEHOLDERS).
+export type CoverLetterField =
+  | 'fullName'
+  | 'headline'
+  | 'email'
+  | 'phone'
+  | 'date'
+  | 'companyName'
+  | 'recipientName'
+  | 'bodyText';
+
+// A cover letter draft (MVP4 Phase 1 + 9-phase redesign). `edited` marks
+// personalization; regenerating stashes the prior version in previous_content.
+export interface CoverLetter {
+  id: string;
+  user_id?: string | null;
+  job_id: string | null;
+  title?: string | null;
+  source?: 'ai' | 'manual';
+  template_id?: string | null;
+  fields?: Partial<Record<CoverLetterField, string>>;
+  body_text?: string;
+  content: string;
+  previous_content?: string | null;
+  generated_at: string;
+  edited: boolean;
+  updated_at?: string;
+}
+
+// A PDF export job for a cover letter (MVP4 Phase 2).
+export interface GeneratedCoverLetter {
+  id: string;
+  user_id: string;
+  template_id: string;
+  field_values: Partial<Record<CoverLetterField, string>>;
+  pdf_url?: string | null;
+  status: BuildStatus;
+  error_message?: string | null;
+  created_at: string;
+}
 
 // ---- User dashboard home (Phase 8) ----
 

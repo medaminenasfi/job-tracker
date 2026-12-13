@@ -378,7 +378,7 @@ describe('CvsService', () => {
         ['cv1', 'user1'],
       );
       expect(unlinkMock).toHaveBeenCalledWith(
-        expect.stringContaining(join('uploads', 'generated', 'cv1.pdf')),
+        expect.stringContaining(join('storage', 'latex', 'cv1.pdf')),
       );
     });
   });

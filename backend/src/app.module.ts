@@ -19,6 +19,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { CompaniesModule } from './companies/companies.module';
 import { ScheduleModule } from '@nestjs/schedule';
+import { CoverLetterModule } from './cover-letter/cover-letter.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     NotificationsModule,
     AnalyticsModule,
     CompaniesModule,
+    CoverLetterModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

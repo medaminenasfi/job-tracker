@@ -13,4 +13,9 @@ export class CvTemplatesController {
   list() {
     return this.builds.listActiveTemplates();
   }
+
+  @Get('cover-letters')
+  listCoverLetters() {
+    return this.builds.getActiveCoverLetterTemplates();
+  }
 }

@@ -10,6 +10,8 @@ import {
 } from './latex-log';
 import { mergeTemplate, type CvTemplatePlaceholder } from './latex-template';
 
+export type BuildStatus = 'queued' | 'compiling' | 'ready' | 'failed';
+
 export type CompileOutcome =
   | { ok: true; pdf: Buffer }
   | {

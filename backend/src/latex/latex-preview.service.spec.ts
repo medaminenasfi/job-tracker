@@ -237,6 +237,10 @@ describe('LatexPreviewService', () => {
         certificates:
           'AWS Certified Solutions Architect (2023)\nCertified Kubernetes Administrator (2022)',
         skills: 'TypeScript, React, Node.js, PostgreSQL, Docker',
+        date: '7 October 2026',
+        companyName: 'Analytical Engines Ltd',
+        bodyText:
+          'Dear Hiring Manager,\n\nI am writing to express my interest in the Senior Engineer role. With 8 years of experience building dependable web platforms, I believe I would be a strong addition to your team.\n\nKind regards,\nAda Lovelace',
       });
       expect(result).toEqual({ png: PNG, cached: false });
     });

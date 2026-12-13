@@ -251,7 +251,7 @@ export class AdminRepository {
   async listCvTemplates(includeInactive: boolean) {
     const result = await this.db.query(
       `SELECT t.id, t.name, t.description, t.preview_image_url, t.language,
-              t.is_active, t.created_by, t.created_at,
+              t.is_active, t.template_type, t.created_by, t.created_at,
               length(t.latex_source) AS latex_length, u.email AS created_by_email
        FROM cv_templates t LEFT JOIN users u ON u.id = t.created_by
        ${includeInactive ? '' : 'WHERE t.is_active = true'}
@@ -260,10 +260,23 @@ export class AdminRepository {
     return result.rows;
   }
 
+  async listCoverLetterTemplates(includeInactive: boolean) {
+    const result = await this.db.query(
+      `SELECT t.id, t.name, t.description, t.preview_image_url, t.language,
+              t.is_active, t.template_type, t.created_by, t.created_at,
+              length(t.latex_source) AS latex_length, u.email AS created_by_email
+       FROM cv_templates t LEFT JOIN users u ON u.id = t.created_by
+       WHERE t.template_type = 'cover_letter'
+       ${includeInactive ? '' : 'AND t.is_active = true'}
+       ORDER BY t.created_at DESC`,
+    );
+    return result.rows;
+  }
+
   async getCvTemplate(id: string) {
     const result = await this.db.query(
       `SELECT id, name, description, preview_image_url, latex_source, language,
-              is_active, created_by, created_at
+              is_active, template_type, created_by, created_at
        FROM cv_templates WHERE id = $1`,
       [id],
     );
@@ -273,8 +286,8 @@ export class AdminRepository {
   async createCvTemplate(input: CreateCvTemplateInput, createdBy: string) {
     const result = await this.db.query(
       `INSERT INTO cv_templates
-         (name, description, preview_image_url, latex_source, language, is_active, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+         (name, description, preview_image_url, latex_source, language, is_active, template_type, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id`,
       [
         input.name,
@@ -283,6 +296,7 @@ export class AdminRepository {
         input.latex_source,
         input.language,
         input.is_active,
+        input.template_type,
         createdBy,
       ],
     );
@@ -300,6 +314,7 @@ export class AdminRepository {
       latex_source: 'latex_source',
       language: 'language',
       is_active: 'is_active',
+      template_type: 'template_type',
     };
     const sets: string[] = [];
     const values: unknown[] = [];

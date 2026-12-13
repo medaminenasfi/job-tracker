@@ -41,6 +41,11 @@ import {
   mergeTemplate,
   validateTemplateSource,
 } from '../latex/latex-template';
+import {
+  COVER_LETTER_FIELD_META,
+  COVER_LETTER_PLACEHOLDERS,
+  COVER_LETTER_TEMPLATE_SAMPLE_DATA,
+} from '../latex/latex-build.schemas';
 
 const DEFAULT_INVITE_TTL_DAYS = 7;
 
@@ -266,7 +271,16 @@ export class AdminService {
   // may embed: the token to insert, a human label, what the field holds, and
   // whether the builder renders it as a multi-line textarea (each line becomes
   // its own line in the PDF).
-  getCvTemplatePlaceholders() {
+  getCvTemplatePlaceholders(type?: string) {
+    if (type === 'cover_letter') {
+      return {
+        placeholders: COVER_LETTER_PLACEHOLDERS.map((name) => ({
+          name,
+          token: `{{${name}}}`,
+          ...COVER_LETTER_FIELD_META[name],
+        })),
+      };
+    }
     return {
       placeholders: CV_TEMPLATE_PLACEHOLDERS.map((name) => ({
         name,
@@ -288,6 +302,18 @@ export class AdminService {
     return this.adminRepo.listCvTemplates(parsed.data.include_inactive);
   }
 
+  async listCoverLetterTemplates(query: unknown) {
+    const parsed = z
+      .object({ include_inactive: booleanQuerySchema })
+      .safeParse(query ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid query',
+      );
+    }
+    return this.adminRepo.listCoverLetterTemplates(parsed.data.include_inactive);
+  }
+
   async getCvTemplate(id: string) {
     const template = await this.adminRepo.getCvTemplate(id);
     if (!template) throw new NotFoundException('Template not found');
@@ -301,7 +327,7 @@ export class AdminService {
         parsed.error.issues[0]?.message ?? 'Invalid input',
       );
     }
-    this.assertValidLatex(parsed.data.latex_source);
+    this.assertValidLatex(parsed.data.latex_source, parsed.data.template_type ?? 'cv');
     const created = await this.adminRepo.createCvTemplate(parsed.data, adminId);
     await this.adminRepo.writeAuditLog(
       adminId,
@@ -313,18 +339,30 @@ export class AdminService {
   }
 
   async updateCvTemplate(adminId: string, id: string, data: unknown) {
+    const existing = await this.adminRepo.getCvTemplate(id);
+    if (!existing) throw new NotFoundException('Template not found');
     const parsed = updateCvTemplateSchema.safeParse(data ?? {});
     if (!parsed.success) {
       throw new BadRequestException(
         parsed.error.issues[0]?.message ?? 'Invalid input',
       );
     }
-    if (parsed.data.latex_source !== undefined) {
-      this.assertValidLatex(parsed.data.latex_source);
+    // Reject empty patches (no fields to update)
+    if (Object.keys(parsed.data).length === 0) {
+      throw new BadRequestException('Patch must contain at least one field to update');
     }
-    const existing = await this.adminRepo.getCvTemplate(id);
-    if (!existing) throw new NotFoundException('Template not found');
-    const updated = await this.adminRepo.updateCvTemplate(id, parsed.data);
+    if (parsed.data.latex_source !== undefined) {
+      this.assertValidLatex(
+        parsed.data.latex_source,
+        parsed.data.template_type ?? existing.template_type ?? 'cv',
+      );
+    }
+    // Preserve template_type if not explicitly provided in the update
+    const updateData = {
+      ...parsed.data,
+      template_type: parsed.data.template_type ?? existing.template_type,
+    };
+    const updated = await this.adminRepo.updateCvTemplate(id, updateData);
     await this.adminRepo.writeAuditLog(
       adminId,
       'CV_TEMPLATE_UPDATED',
@@ -366,10 +404,16 @@ export class AdminService {
         parsed.error.issues[0]?.message ?? 'Invalid input',
       );
     }
-    const placeholders = this.assertValidLatex(parsed.data.latex_source);
+    const templateType = parsed.data.template_type ?? 'cv';
+    const placeholders = this.assertValidLatex(
+      parsed.data.latex_source,
+      templateType,
+    );
     const latex = mergeTemplate(
       parsed.data.latex_source,
-      CV_TEMPLATE_SAMPLE_DATA,
+      templateType === 'cover_letter'
+        ? COVER_LETTER_TEMPLATE_SAMPLE_DATA
+        : CV_TEMPLATE_SAMPLE_DATA,
     );
 
     // The image is best-effort: the editor stays usable (merged source +
@@ -386,6 +430,7 @@ export class AdminService {
       const result = await this.previews.renderAdminPreview(
         adminId,
         parsed.data.latex_source,
+        templateType,
       );
       image = previewDataUrl(result.png);
     } catch (err) {
@@ -425,9 +470,12 @@ export class AdminService {
     };
   }
 
-  private assertValidLatex(source: string): string[] {
+  private assertValidLatex(
+    source: string,
+    templateType: 'cv' | 'cover_letter' = 'cv',
+  ): string[] {
     try {
-      return validateTemplateSource(source);
+      return validateTemplateSource(source, templateType);
     } catch (error) {
       if (error instanceof LatexTemplateError) {
         throw new BadRequestException(error.message);

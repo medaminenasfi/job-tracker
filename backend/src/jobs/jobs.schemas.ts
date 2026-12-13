@@ -43,12 +43,19 @@ export const createJobSchema = z.object({
   status: jobStatusSchema.optional(),
   notes: optionalText(20000),
   cv_id: z.preprocess(emptyToUndefined, z.string().uuid().optional()),
+  cover_letter_id: z.preprocess(emptyToUndefined, z.string().uuid().optional()),
 });
 
 export const updateJobSchema = createJobSchema.partial().extend({
   notes: clearableText(20000),
   // Empty string or null clears the CV link.
   cv_id: z.preprocess(
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? null : value,
+    z.string().uuid().nullable().optional(),
+  ),
+  // Empty string or null clears the cover-letter link.
+  cover_letter_id: z.preprocess(
     (value) =>
       typeof value === 'string' && value.trim() === '' ? null : value,
     z.string().uuid().nullable().optional(),

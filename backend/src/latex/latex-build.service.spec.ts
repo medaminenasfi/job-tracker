@@ -196,17 +196,17 @@ describe('LatexBuildService', () => {
     expect(callsContaining('INSERT INTO cvs')).toHaveLength(0);
   });
 
-  it('lists only active templates and never their LaTeX source', async () => {
+  it('lists only active templates including their LaTeX source', async () => {
     db.query.mockResolvedValue({
-      rows: [{ id: TEMPLATE_ID, name: 'Classic', language: 'en' }],
+      rows: [{ id: TEMPLATE_ID, name: 'Classic', language: 'en', latex_source: '{{fullName}}' }],
     });
 
     await expect(service.listActiveTemplates()).resolves.toEqual([
-      { id: TEMPLATE_ID, name: 'Classic', language: 'en' },
+      { id: TEMPLATE_ID, name: 'Classic', language: 'en', latex_source: '{{fullName}}' },
     ]);
     const [sql] = (db.query.mock.calls as unknown[][])[0] as [string];
     expect(sql).toContain('is_active = true');
-    expect(sql).not.toContain('latex_source');
+    expect(sql).toContain('latex_source');
   });
 
   it('rejects an unknown or inactive template', async () => {
@@ -263,8 +263,9 @@ describe('LatexBuildService', () => {
   it('fails builds left in flight by a previous process', async () => {
     db.query.mockResolvedValue({ rows: [] });
     await service.onModuleInit();
+    // Both generated_cvs and generated_cover_letters are updated
     expect(
       callsContaining("WHERE status IN ('queued', 'compiling')"),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
   });
 });

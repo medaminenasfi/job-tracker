@@ -1,4 +1,4 @@
-# Job Tracker — Full Testing Guide (Phases 1–10)
+﻿# Job Tracker â€” Full Testing Guide (Phases 1â€“10)
 
 How to verify every feature end to end. Run the automated suites first (fast, catches
 most regressions), then the manual scenarios for the flows you touched.
@@ -14,7 +14,7 @@ Endpoints are served under the global prefix `api`. Ports:
 
 ---
 
-## 0. Prerequisites — boot the stack
+## 0. Prerequisites â€” boot the stack
 
 ```bash
 cd "<repo root>"
@@ -54,12 +54,12 @@ cd extension && npm run typecheck
 cd front && npx tsc --noEmit
 ```
 
-All green = Phases 3–10 logic (auth, jobs, validation, dedup, admin, dashboard,
+All green = Phases 3â€“10 logic (auth, jobs, validation, dedup, admin, dashboard,
 Google OAuth, CAPTCHA) is internally consistent.
 
 ---
 
-## 2. Auth — register / login / refresh / logout / me (Phases 3–4)
+## 2. Auth â€” register / login / refresh / logout / me (Phases 3â€“4)
 
 Base URL `http://localhost:3000/api`. `turnstileToken: "XXXX.DUMMY.TOKEN"` is
 Cloudflare's always-pass test token (see Phase 10).
@@ -89,10 +89,10 @@ curl -s -i -X POST http://localhost:3000/api/auth/logout -H "Authorization: Bear
 ```
 
 **Security checks:**
-- Wrong password → **401 "Invalid credentials"** (generic — must NOT reveal whether the email exists).
-- Duplicate email on register → **4xx** with a generic message.
-- `/me` with no/garbage token → **401**.
-- Password < 6 chars on register → **400** (Zod validation).
+- Wrong password â†’ **401 "Invalid credentials"** (generic â€” must NOT reveal whether the email exists).
+- Duplicate email on register â†’ **4xx** with a generic message.
+- `/me` with no/garbage token â†’ **401**.
+- Password < 6 chars on register â†’ **400** (Zod validation).
 
 **Browser:** `/register` then `/login` then confirm redirect to `/dashboard`; log out returns to `/login`.
 
@@ -103,7 +103,7 @@ curl -s -i -X POST http://localhost:3000/api/auth/logout -H "Authorization: Bear
 Global throttle is 60 req/60s. Admin login is tighter: **5/60s**.
 
 ```bash
-# Hammer admin login 6+ times rapidly → 6th should be 429 Too Many Requests
+# Hammer admin login 6+ times rapidly â†’ 6th should be 429 Too Many Requests
 for i in $(seq 1 7); do
   curl -s -o /dev/null -w "%{http_code} " -X POST http://localhost:3000/api/admin/auth/login \
     -H "Content-Type: application/json" \
@@ -142,26 +142,26 @@ curl -s -X DELETE http://localhost:3000/api/jobs/<id> -H "Authorization: Bearer 
 ```
 
 **Validation / security (Phase 6):**
-- Missing required fields / bad enum status → **400** with field messages (Zod).
-- **Isolation:** with a second user's token, `GET /jobs/<id>` of user1's job → **404/403** (never leaks another user's row).
-- **SQL injection:** `PATCH /jobs/<id>` with `{"title":"'; DROP TABLE jobs;--"}` → stored as a literal string, table intact (parameterized queries).
-- **Duplicate prevention (Phase 6):** create the same `url` twice → second is deduped (upsert / unique index), no duplicate row.
+- Missing required fields / bad enum status â†’ **400** with field messages (Zod).
+- **Isolation:** with a second user's token, `GET /jobs/<id>` of user1's job â†’ **404/403** (never leaks another user's row).
+- **SQL injection:** `PATCH /jobs/<id>` with `{"title":"'; DROP TABLE jobs;--"}` â†’ stored as a literal string, table intact (parameterized queries).
+- **Duplicate prevention (Phase 6):** create the same `url` twice â†’ second is deduped (upsert / unique index), no duplicate row.
 - **Server logging:** a deliberately malformed save attempt logs server-side (check `docker compose logs backend`).
 
-**Browser:** `/dashboard/jobs` — create, edit, drag to reorder (dnd-kit), change status, delete; empty/loading/error states render.
+**Browser:** `/dashboard/jobs` â€” create, edit, drag to reorder (dnd-kit), change status, delete; empty/loading/error states render.
 
 ---
 
-## 5. Chrome extension (Phases 4–6)
+## 5. Chrome extension (Phases 4â€“6)
 
 ```bash
 cd extension && npm run build     # produces dist/
 ```
 
-1. Chrome → `chrome://extensions` → Developer mode → **Load unpacked** → select `extension/dist`.
+1. Chrome â†’ `chrome://extensions` â†’ Developer mode â†’ **Load unpacked** â†’ select `extension/dist`.
 2. Pin the extension, open its popup.
-3. **Parser test (Phase 5):** visit a LinkedIn / Indeed / generic job posting → popup auto-detects title+company (JSON-LD / site parsers). Confirm fields populate.
-4. **Save flow:** click Save → job appears under `/dashboard/jobs` for the logged-in user.
+3. **Parser test (Phase 5):** visit a LinkedIn / Indeed / generic job posting â†’ popup auto-detects title+company (JSON-LD / site parsers). Confirm fields populate.
+4. **Save flow:** click Save â†’ job appears under `/dashboard/jobs` for the logged-in user.
 5. **Login bridge (Phase 4):** if not logged in, popup routes you to `/extension-login` on the web app; after signing in, return to the extension and save works.
 6. **Application detection (Phase 5):** on a supported "applied" confirmation page, detection marks the job APPLIED; the popup's **[Mark as Applied]** manual fallback works when auto-detection can't.
 7. **No match (Phase 6):** on a random page, popup shows the "no job detected" state (not a crash).
@@ -180,7 +180,7 @@ ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=secret123 ADMIN_NAME=Admin \
   docker compose exec -T backend npm run seed:admin
 ```
 
-Admin auth (separate scope — `adminRefreshToken` cookie):
+Admin auth (separate scope â€” `adminRefreshToken` cookie):
 
 ```bash
 curl -s -i -X POST http://localhost:3000/api/admin/auth/login \
@@ -210,10 +210,10 @@ curl -s -X DELETE http://localhost:3000/api/admin/jobs/<id> -H "Authorization: B
 ```
 
 **RBAC / security checks:**
-- A normal **USER** token hitting any `/api/admin/*` route → **403 Forbidden** (RolesGuard).
-- Unauthenticated `/api/admin/*` → **401**.
-- Suspending a user then having them call `/api/jobs` → blocked (suspended check in JWT/session).
-- Every admin mutation writes an **audit log** row → verify via `/api/admin/audit-logs`.
+- A normal **USER** token hitting any `/api/admin/*` route â†’ **403 Forbidden** (RolesGuard).
+- Unauthenticated `/api/admin/*` â†’ **401**.
+- Suspending a user then having them call `/api/jobs` â†’ blocked (suspended check in JWT/session).
+- Every admin mutation writes an **audit log** row â†’ verify via `/api/admin/audit-logs`.
 - `/admin/register` requires a valid **invite** (no open admin self-signup).
 
 **Dual session (key Phase 7/8 behaviour):** in one browser, log in as a normal user at
@@ -221,7 +221,7 @@ curl -s -X DELETE http://localhost:3000/api/admin/jobs/<id> -H "Authorization: B
 (`refreshToken` vs `adminRefreshToken`), so one must **not** log the other out. Refreshing
 one session leaves the other intact.
 
-**Browser:** `/admin/login` (dark theme + CAPTCHA) → panel: overview/stats, `users`,
+**Browser:** `/admin/login` (dark theme + CAPTCHA) â†’ panel: overview/stats, `users`,
 `users/[id]`, `jobs`, `audit-logs`.
 
 ---
@@ -235,11 +235,11 @@ curl -s http://localhost:3000/api/dashboard/summary -H "Authorization: Bearer $T
 
 **Browser:**
 - `/dashboard` home shows the summary cards. **Cold-load test:** hard-refresh `/dashboard`
-  — the summary must NOT flash a 401 (DashboardGuard withholds children until the session
-  restore finishes). In Network tab expect `refresh → me → summary`, all 2xx.
+  â€” the summary must NOT flash a 401 (DashboardGuard withholds children until the session
+  restore finishes). In Network tab expect `refresh â†’ me â†’ summary`, all 2xx.
 - `/dashboard/settings`:
-  - Change password (`PATCH /api/users/password`) → old password required, new one works on next login.
-  - Delete account (`DELETE /api/users/me`) → user + their jobs gone, session cleared.
+  - Change password (`PATCH /api/users/password`) â†’ old password required, new one works on next login.
+  - Delete account (`DELETE /api/users/me`) â†’ user + their jobs gone, session cleared.
   - Update profile (`PATCH /api/users/profile`).
   - Extension toggle/flag present.
 
@@ -252,17 +252,17 @@ Requires real Google creds (see below). Test keys do not apply here.
 ```bash
 # Kick off the flow (redirects to Google)
 curl -s -i http://localhost:3000/api/auth/google
-# Callback is handled by Google → /api/auth/google/callback → sets cookies → redirects to /dashboard
+# Callback is handled by Google â†’ /api/auth/google/callback â†’ sets cookies â†’ redirects to /dashboard
 ```
 
 **Browser:**
-- `/login` and `/register` show **"Continue with Google"** (`GoogleButton`). Click → Google
-  consent → lands on `/dashboard`, user created with `auth_provider=google`, `google_id`,
+- `/login` and `/register` show **"Continue with Google"** (`GoogleButton`). Click â†’ Google
+  consent â†’ lands on `/dashboard`, user created with `auth_provider=google`, `google_id`,
   `avatar_url`, nullable `password_hash`.
 - An OAuth failure redirects back with `?error=...`; the register/login page surfaces the
   message (`readUrlError`).
-- **Link/unlink:** `/dashboard/settings` → connected accounts. `DELETE /api/users/google`
-  unlinks — but a user with **no password** and no Google link must be prevented from
+- **Link/unlink:** `/dashboard/settings` â†’ connected accounts. `DELETE /api/users/google`
+  unlinks â€” but a user with **no password** and no Google link must be prevented from
   locking themselves out (null-hash guard).
 - A Google user cannot be turned into a password login without setting one; `changePassword`
   relaxes the "old password" requirement for passwordless Google accounts.
@@ -284,17 +284,17 @@ Applied to `POST /api/auth/login`, `/api/auth/register`, `/api/admin/auth/login`
 **Not** on Google sign-in, **not** on the extension.
 
 ```bash
-# A) No token → must be BLOCKED (400)
+# A) No token â†’ must be BLOCKED (400)
 curl -i -X POST http://localhost:3000/api/auth/login -H "Content-Type: application/json" \
   -d '{"email":"x@y.z","password":"whatever1"}'
-# → 400 "CAPTCHA verification failed"
+# â†’ 400 "CAPTCHA verification failed"
 
-# B) Always-pass dummy token → passes CAPTCHA (401 invalid creds is the CORRECT result)
+# B) Always-pass dummy token â†’ passes CAPTCHA (401 invalid creds is the CORRECT result)
 curl -i -X POST http://localhost:3000/api/auth/login -H "Content-Type: application/json" \
   -d '{"email":"x@y.z","password":"whatever1","turnstileToken":"XXXX.DUMMY.TOKEN"}'
-# → 401 (proves CAPTCHA passed, reached real auth)
+# â†’ 401 (proves CAPTCHA passed, reached real auth)
 
-# C) Full register happy path → 201 + accessToken
+# C) Full register happy path â†’ 201 + accessToken
 curl -i -X POST http://localhost:3000/api/auth/register -H "Content-Type: application/json" \
   -d '{"name":"Cap Ten","email":"cap@example.com","password":"secret123","turnstileToken":"XXXX.DUMMY.TOKEN"}'
 ```
@@ -302,18 +302,18 @@ curl -i -X POST http://localhost:3000/api/auth/register -H "Content-Type: applic
 **Fail-closed test (critical):** point `TURNSTILE_SECRET_KEY` at the always-fails secret
 `2x0000000000000000000000000000000AA` (and site key `2x00000000000000000000AB`), then
 `docker compose up -d backend`. Login/register must return **400 "CAPTCHA verification failed"**.
-Unset the secret entirely → **503 "CAPTCHA verification unavailable"** — requests are
+Unset the secret entirely â†’ **503 "CAPTCHA verification unavailable"** â€” requests are
 NEVER waved through when CAPTCHA is down.
 
 **Interactive-challenge test:** set `NEXT_PUBLIC_TURNSTILE_SITE_KEY=3x00000000000000000000FF`,
-`docker compose up -d front` (public key is inlined at build time) → widget shows a click-to-verify.
+`docker compose up -d front` (public key is inlined at build time) â†’ widget shows a click-to-verify.
 
 **Browser:** `/register`, `/login`, `/admin/login` render the widget. The submit button is
-disabled / shows "Verifying…" until a token exists, then enables. After a failed login the
+disabled / shows "Verifyingâ€¦" until a token exists, then enables. After a failed login the
 widget resets (a used token can't be replayed). With the default always-pass key it verifies
-silently — that is normal, not a bug.
+silently â€” that is normal, not a bug.
 
-**Cloudflare test keys (public, documented — not secrets):**
+**Cloudflare test keys (public, documented â€” not secrets):**
 
 | Behaviour          | Site key                     | Secret key                          |
 | ------------------ | ---------------------------- | ----------------------------------- |
@@ -323,13 +323,13 @@ silently — that is normal, not a bug.
 
 ---
 
-## 10. Cross-cutting security checklist (AGENTS.md §13)
+## 10. Cross-cutting security checklist (AGENTS.md Â§13)
 
 - [ ] No secret/password/token is ever returned in a response body or logged.
 - [ ] Generic auth errors (no "email exists" / "wrong password" distinction).
 - [ ] All DB access is parameterized (SQL injection attempt stored as literal).
 - [ ] User data isolation: user A cannot read/modify user B's jobs.
-- [ ] RBAC: USER → 403 on `/admin/*`; unauthenticated → 401.
+- [ ] RBAC: USER â†’ 403 on `/admin/*`; unauthenticated â†’ 401.
 - [ ] Rate limits enforced (429 after threshold).
 - [ ] CAPTCHA fails closed (400/503, never bypassed when misconfigured/down).
 - [ ] Refresh cookies are httpOnly, correctly scoped (`refreshToken` vs `adminRefreshToken`), single-flight rotation (no orphaned tokens on cold load).
@@ -349,22 +349,22 @@ docker compose exec -T postgres psql -U postgres -d jobtracker \
 
 ---
 
-## 12. MVP3 — CV Builder & Parser (Phases 0–3)
+## 12. MVP3 â€” CV Builder & Parser (Phases 0â€“3)
 
-> Restart the backend after any DDL change (`docker compose restart backend`) —
+> Restart the backend after any DDL change (`docker compose restart backend`) â€”
 > `initSchema` only runs at boot, so new tables/columns appear then.
 
-### Phase 0 — Prerequisites
+### Phase 0 â€” Prerequisites
 
 ```bash
 # AI module + monthly cap work: fill profile headline/skills, add a job with a
-# description → a match score appears (OpenRouter free tier; 429 is upstream).
+# description â†’ a match score appears (OpenRouter free tier; 429 is upstream).
 # Local file storage: any upload below creates backend/uploads/cvs/.
 # Docker on the host is only needed from Phase 4 (LaTeX sandbox).
 docker compose ps          # backend/front/postgres Up
 ```
 
-### Phase 1 — CV upload & text extraction
+### Phase 1 â€” CV upload & text extraction
 
 ```bash
 # Upload a real PDF and a .docx (UI: /dashboard/profile/cvs)
@@ -379,9 +379,9 @@ curl -X DELETE http://localhost:3000/api/cvs/<id> -H "Authorization: Bearer $TOK
 
 # Negative cases (each must be rejected, not silently accepted)
 curl -X POST http://localhost:3000/api/cvs -H "Authorization: Bearer $TOKEN" \
-  -F "file=@notes.txt;type=application/pdf"    # fake magic bytes → 400
-head -c 6MB /dev/urandom > big.pdf             # over CV_MAX_SIZE_MB → 400
-# Another user's CV id → 404; jobs.cv_id of another user's CV → 400/404
+  -F "file=@notes.txt;type=application/pdf"    # fake magic bytes â†’ 400
+head -c 6MB /dev/urandom > big.pdf             # over CV_MAX_SIZE_MB â†’ 400
+# Another user's CV id â†’ 404; jobs.cv_id of another user's CV â†’ 400/404
 ```
 
 UI checks: rename, mark default (only one default per user), delete; CV dropdown
@@ -393,22 +393,22 @@ PDFs are extracted with `pdftotext -layout`, not with the JS extractor. Word and
 Google Docs exports store each word as its own text-showing operator with the
 space implied by position, so a string-concatenating extractor yields
 `SeniorFull-StackEngineer` and the parser then stops recognising section
-headers — which is what pushes skills into Experience. `pdf-parse` is kept only
+headers â€” which is what pushes skills into Experience. `pdf-parse` is kept only
 as a logged degraded fallback when the binary is missing.
 
 ```bash
 docker exec jobtracker_backend sh -c "command -v pdftotext"   # /usr/bin/pdftotext
-# Missing → the backend logs a warning and falls back to pdf-parse; the upload
+# Missing â†’ the backend logs a warning and falls back to pdf-parse; the upload
 # still succeeds but the parsed text has glued words. Do not "fix" that in the
-# parser — install poppler-utils (both backend images already do).
+# parser â€” install poppler-utils (both backend images already do).
 ```
 
 What to check on a real PDF:
 
 - `structured_data.fullName` is `Mohamed Amine Nasfi`, not `MohamedAmineNasfi`.
-- A two-column entry keeps its gap: `Freelance    À distance`.
+- A two-column entry keeps its gap: `Freelance    Ã€ distance`.
 - Skills land in `structured_data.skills`, not in `experience`. A French CV has
-  **two** skills blocks (`Compétences Techniques` then `Langues`); both are kept
+  **two** skills blocks (`CompÃ©tences Techniques` then `Langues`); both are kept
   and appended, so dropping either one would silently lose the technologies.
 
 ```bash
@@ -424,11 +424,11 @@ Two fixtures in `backend/test/fixtures/`, both hand-built and uncompressed:
 | Fixture | Proves |
 |---|---|
 | `run-together-words.pdf` | spacing is reconstructed (`Senior Full-Stack Engineer`) |
-| `accented-french.pdf` | accented headers survive (`Compétences Techniques`) — a wrong output encoding makes every French header unmatchable |
+| `accented-french.pdf` | accented headers survive (`CompÃ©tences Techniques`) â€” a wrong output encoding makes every French header unmatchable |
 
 `.docx` is unaffected: it still goes through `mammoth`, which needs none of this.
 
-### Phase 2 — Parsing (rule-based + AI)
+### Phase 2 â€” Parsing (rule-based + AI)
 
 ```bash
 # Rule-based (free, synchronous, runs on upload): re-run explicitly with
@@ -441,14 +441,14 @@ curl -X POST "http://localhost:3000/api/cvs/<id>/parse?method=nope" \
   -H "Authorization: Bearer $TOKEN"            # 400 method must be rule|ai
 ```
 
-- Clean single-page CV with standard headers → `parse_status=parsed`, zero AI calls.
-- CV with no recognizable headers → `failed` (plain-text fallback), never garbage.
-- Multi-column/creative CV → `partial` → **Try AI Parsing** button appears.
+- Clean single-page CV with standard headers â†’ `parse_status=parsed`, zero AI calls.
+- CV with no recognizable headers â†’ `failed` (plain-text fallback), never garbage.
+- Multi-column/creative CV â†’ `partial` â†’ **Try AI Parsing** button appears.
 - Free tier is slow/rate-limited: a timeout returns **504** "AI provider timed
-  out…" and is retried twice internally (1s/2s backoff). Raise `AI_TIMEOUT_MS`
-  for long CVs. Exhausting `AI_MONTHLY_CALL_CAP` → 429.
+  outâ€¦" and is retried twice internally (1s/2s backoff). Raise `AI_TIMEOUT_MS`
+  for long CVs. Exhausting `AI_MONTHLY_CALL_CAP` â†’ 429.
 
-### Phase 3 — Admin LaTeX templates
+### Phase 3 â€” Admin LaTeX templates
 
 ```bash
 ADMIN=<admin accessToken>
@@ -472,9 +472,9 @@ curl -X DELETE http://localhost:3000/api/admin/cv-templates/<id> -H "Authorizati
 Rejections (all must be 400, nothing saved):
 
 ```bash
-# Unknown placeholder → "Unknown placeholder …"
+# Unknown placeholder â†’ "Unknown placeholder â€¦"
 -d '{"name":"X","latex_source":"{{user_email}}"}'
-# Dangerous LaTeX primitive → "forbidden LaTeX primitive \input"
+# Dangerous LaTeX primitive â†’ "forbidden LaTeX primitive \input"
 -d '{"name":"X","latex_source":"\\input{/etc/passwd}"}'
 -d '{"name":"X","latex_source":"\\immediate\\write18{rm -rf /}"}'
 -d '{"name":"X","latex_source":"\\usepackage{shellesc}"}'
@@ -484,32 +484,32 @@ Rejections (all must be 400, nothing saved):
 -d '{"name":"X","latex_source":"{{fullName}}","language":"de"}'
 ```
 
-UI checks (`/admin/login` → **CV Templates**): list, New template, `.tex` upload,
+UI checks (`/admin/login` â†’ **CV Templates**): list, New template, `.tex` upload,
 placeholder chips, Preview with sample data, Edit, Activate/Deactivate, confirm
-Delete. Authorization: normal user → 403 on every `/api/admin/cv-templates*`
+Delete. Authorization: normal user â†’ 403 on every `/api/admin/cv-templates*`
 call and `/admin/cv-templates` redirects to `/admin/login`.
 
 The editor also has to make authoring failures actionable:
 
-- **List** — every row shows its preview image or an explicit *No preview image*
+- **List** â€” every row shows its preview image or an explicit *No preview image*
   placeholder (never a silent gap), an `ACTIVE` badge, and the name.
-- **Pre-activation checklist** — three requirements are listed with a tick each:
+- **Pre-activation checklist** â€” three requirements are listed with a tick each:
   has a name, a Preview that compiled, only documented placeholders. Everything
   outstanding is listed at once and names the specific token
   (`{{projects}}`), never just "invalid placeholders". Editing the source after a
   successful preview re-opens the "preview compiles" requirement, because the
   previous render says nothing about the current source.
-- **`.tex` editor** — line-numbered gutter, and a compile failure marks the line
-  pdflatex blamed (`Line 4: Unknown LaTeX command…`). Only a whitelisted line
+- **`.tex` editor** â€” line-numbered gutter, and a compile failure marks the line
+  pdflatex blamed (`Line 4: Unknown LaTeX commandâ€¦`). Only a whitelisted line
   number and message are returned; the raw log never reaches the client.
-- **Preview pane** — `Compiling…` / `Up to date` / `Error`. On error the last
+- **Preview pane** â€” `Compilingâ€¦` / `Up to date` / `Error`. On error the last
   good render stays on screen under a dismissible banner; dismissing one error
   does not silence the next, different one.
 
 ```bash
 # A failing compile still answers 200/201 with the degraded body, so check
 # image + latexError rather than the status code:
-#   {"image":null,"error":"…","latexError":{"line":4,"message":"…"}}
+#   {"image":null,"error":"â€¦","latexError":{"line":4,"message":"â€¦"}}
 ```
 
 ### Adding a real-world template (e.g. a Word-mirroring LaTeX CV)
@@ -531,7 +531,7 @@ preamble and `\newcommand` definitions. Three rules:
 
 Packages the sandbox image provides: `texlive-latex-base`, `-recommended`,
 `-extra` (titlesec, enumitem, fullpage) and `-fonts-recommended`, plus
-`poppler-utils`. After changing `worker/Dockerfile`, rebuild (§13) or the new
+`poppler-utils`. After changing `worker/Dockerfile`, rebuild (Â§13) or the new
 packages will not be found and the template fails with **422**.
 
 4. **A placeholder replaces the whole `{{...}}`, braces included.** If the
@@ -572,13 +572,13 @@ packages will not be found and the template fails with **422**.
    `pdftotext` in the sandbox: three lines in, three lines out.
 
 A ready-to-use version of the Word-mirroring template above is committed at
-`docs/templates/resume-blue-accent.tex` — it applies all six rules, including
+`docs/templates/resume-blue-accent.tex` â€” it applies all six rules, including
 `\obeylines` on every multi-line section. Reference source:
-`docs/TESTING_GUIDE.md` §12 (template authoring).
+`docs/TESTING_GUIDE.md` Â§12 (template authoring).
 
 ---
 
-## 13. MVP3 — Phase 4: Sandboxed LaTeX compilation
+## 13. MVP3 â€” Phase 4: Sandboxed LaTeX compilation
 
 ### Enable it (opt-in; the default stack has no Docker socket in the API)
 
@@ -611,10 +611,10 @@ TPL=<active template id from GET /api/admin/cv-templates>
 curl -X POST http://localhost:3000/api/cvs/build -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"template_id":"'"$TPL"'","fields":{"fullName":"Ada Lovelace","headline":"Engineer & Analyst_100%","email":"ada@example.com"}}'
-# → {"id":"<uuid>","status":"queued",...}
+# â†’ {"id":"<uuid>","status":"queued",...}
 
 curl http://localhost:3000/api/cvs/build/<id> -H "Authorization: Bearer $TOKEN"
-# poll: queued → compiling → ready | failed
+# poll: queued â†’ compiling â†’ ready | failed
 curl -o out.pdf http://localhost:3000/api/cvs/build/<id>/file -H "Authorization: Bearer $TOKEN"
 curl -X DELETE http://localhost:3000/api/cvs/build/<id> -H "Authorization: Bearer $TOKEN"
 ```
@@ -638,16 +638,16 @@ docker run --rm jobtracker/latex-worker:latest --help 2>/dev/null | head -2   # 
 ```
 
 - **Escaping**: build with `fullName = "A_B & \input{/etc/passwd}"`. The build must
-  still succeed and the PDF must show the literal text — unescaped `_`/`&` would
+  still succeed and the PDF must show the literal text â€” unescaped `_`/`&` would
   abort `pdflatex`, so a successful build is the proof that escaping ran.
 - **Timeout**: set `LATEX_COMPILE_TIMEOUT_MS=1000` and build a template with a huge
-  `experience` blob → `status=failed` with "Compilation took too long…" and the
+  `experience` blob â†’ `status=failed` with "Compilation took too longâ€¦" and the
   container force-removed.
 - **Broken template**: `POST /api/admin/cv-templates` with valid syntax but a
-  missing package (e.g. `\includegraphics{logo}`) → `failed` with "The template
+  missing package (e.g. `\includegraphics{logo}`) â†’ `failed` with "The template
   could not be compiled." No `pdflatex` log, no host path in the message.
 - **Isolation**: the sandbox runs with `--network none`, all capabilities dropped,
-  `no-new-privileges`, uid `10001`, tmpfs-only scratch space and no host mounts —
+  `no-new-privileges`, uid `10001`, tmpfs-only scratch space and no host mounts â€”
   files travel through the Docker archive API, so nothing on the host is readable
   from inside the job.
 
@@ -662,34 +662,34 @@ LATEX_INTEGRATION=1 npx jest src/latex   # + real containers (needs the image)
 
 ---
 
-## 14. MVP3 — Phase 5: CV Builder UI & generation flow
+## 14. MVP3 â€” Phase 5: CV Builder UI & generation flow
 
 ### Prerequisites
 
-Phase 4 must be enabled (§13) — the builder is the only user of the sandbox.
+Phase 4 must be enabled (Â§13) â€” the builder is the only user of the sandbox.
 An active template (Phase 3) must exist; without one the gallery says
 "No templates available".
 
 ### Walkthrough (browser)
 
-1. `/cv-builder` (also linked from the sidebar and from **My CVs** → *Build a CV*).
+1. `/cv-builder` (also linked from the sidebar and from **My CVs** â†’ *Build a CV*).
 2. The gallery lists active templates with their `preview_image_url`. Pick one.
 3. The form is pre-filled from the account (`name`, `email`), the profile
    (`headline`, `skills`) and, if selected under **Pre-fill from**, a saved CV's
    parsed content. Everything stays editable.
-4. **Generate PDF** → `queued` → `compiling` → **Download PDF**.
+4. **Generate PDF** â†’ `queued` â†’ `compiling` â†’ **Download PDF**.
 5. The generated CV now appears in `/dashboard/profile/cvs` with the
    *Built from template* badge, can be renamed / set as default / downloaded, and
-   is selectable as a job's `cv_id` (`/dashboard/jobs` → open a job → CV).
+   is selectable as a job's `cv_id` (`/dashboard/jobs` â†’ open a job â†’ CV).
 
 ```bash
 # Same flow through the API (token + active template id)
 curl http://localhost:3000/api/cv-templates -H "Authorization: Bearer $TOKEN"
-# → [{"id":"...","name":"Classic","description":...,"preview_image_url":...,"language":"en"}]
+# â†’ [{"id":"...","name":"Classic","description":...,"preview_image_url":...,"language":"en"}]
 #    (active templates only, and never their LaTeX source)
 
 curl http://localhost:3000/api/cvs -H "Authorization: Bearer $TOKEN"
-# → the generated CV appears with "source":"built"
+# â†’ the generated CV appears with "source":"built"
 ```
 
 ### Edge and error cases
@@ -705,7 +705,7 @@ curl http://localhost:3000/api/cvs -H "Authorization: Bearer $TOKEN"
 | Deleting a generated CV from *My CVs* | Removes the row, the build record and the PDF (both delete routes) |
 | AI parsing on a generated CV | 400 "generated from a template and has no text to parse"; the UI hides the button |
 
-Affordances that must not be silent — every one of these states a *reason*
+Affordances that must not be silent â€” every one of these states a *reason*
 rather than leaving the user with a control that does nothing:
 
 | Case | Expected |
@@ -714,29 +714,29 @@ rather than leaving the user with a control that does nothing:
 | Saved CV parsed with `parse_status=partial` | Badge *Needs review* + **Try AI Parsing** banner |
 | Parsed but a section came out empty | That section is flagged as uncertain, not silently blank |
 | Uploaded PDF that yielded no sections | Badge *Plain text only*, AI parsing offered |
-| Name missing on an upload | Label is optional; the server derives one (`Name — Headline`, else `Name`, else `CV uploaded YYYY-MM-DD`) and the user can rename it |
+| Name missing on an upload | Label is optional; the server derives one (`Name â€” Headline`, else `Name`, else `CV uploaded YYYY-MM-DD`) and the user can rename it |
 | **Generate PDF** clicked with no name | Disabled **and** states "Add a full name to generate your CV." |
 | Value over the field cap | Disabled **and** names the field that is too long |
 | PDF ready | *Download PDF* becomes a real link and stays visible after the click |
-| Preview pane | `Compiling…` / `Up to date` / `Error`, template name shown with a *Change template* link |
+| Preview pane | `Compilingâ€¦` / `Up to date` / `Error`, template name shown with a *Change template* link |
 | Experience/education entry with no dates | Inline, non-blocking *Missing dates? Add e.g. (2021 - Present)* nudge |
 
 ### Automated checks
 
 ```bash
 cd backend
-npx jest src/latex src/cvs     # gallery query, build→CV registration, delete cascade
+npx jest src/latex src/cvs     # gallery query, buildâ†’CV registration, delete cascade
 cd ../front
 npx vitest run src/app/cv-builder src/app/dashboard/profile/cvs
 ```
 
 ---
 
-## 15. MVP3 — Phase 6: Live split-view preview
+## 15. MVP3 â€” Phase 6: Live split-view preview
 
 ### Prerequisites
 
-Phase 4 must be enabled (§13) — the preview renders through the **same** sandbox,
+Phase 4 must be enabled (Â§13) â€” the preview renders through the **same** sandbox,
 so without the Docker socket overlay the pane degrades instead of drawing:
 
 - **User builder** (`/cv-builder`): `POST /api/cvs/build/preview` answers **503**
@@ -751,15 +751,15 @@ disables the cache).
 
 ### Walkthrough (browser)
 
-1. `/cv-builder` → pick a template. Fields on the left, **Live preview** on the
-   right. Pause typing for ~0.7s → the pane shows *Rendering…* then the compiled
-   PNG. Keep typing → each pause supersedes the last request; the image updates
+1. `/cv-builder` â†’ pick a template. Fields on the left, **Live preview** on the
+   right. Pause typing for ~0.7s â†’ the pane shows *Renderingâ€¦* then the compiled
+   PNG. Keep typing â†’ each pause supersedes the last request; the image updates
    within about a second of stopping.
-2. `/admin/cv-templates` → **New template** (or *Edit*). The `.tex` source is on
+2. `/admin/cv-templates` â†’ **New template** (or *Edit*). The `.tex` source is on
    the left, **Live preview (sample data)** on the right, rendered against the
-   fixed sample CV. The old *Preview with sample data* button is gone — preview is
+   fixed sample CV. The old *Preview with sample data* button is gone â€” preview is
    continuous now.
-3. **Generate PDF** (user) / **Create·Save** (admin) are still separate, explicit
+3. **Generate PDF** (user) / **CreateÂ·Save** (admin) are still separate, explicit
    steps. The preview is ephemeral: it is never written to `generated_cvs` or to
    permanent storage, and the admin's in-progress source is only persisted on save.
 
@@ -768,29 +768,29 @@ disables the cache).
 curl -X POST http://localhost:3000/api/cvs/build/preview \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"template_id":"'"$TPL"'","fields":{"fullName":"Ada Lovelace"}}'
-# → {"image":"data:image/png;base64,...","cached":false}   (second identical call → "cached":true)
+# â†’ {"image":"data:image/png;base64,...","cached":false}   (second identical call â†’ "cached":true)
 
 # Admin preview (accepts an in-progress latex_source; also returns merged text)
 curl -X POST http://localhost:3000/api/admin/cv-templates/preview \
   -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
   -d '{"latex_source":"\\documentclass{article}\\begin{document}{{fullName}}\\end{document}"}'
-# → {"placeholders":["fullName"],"latex":"Ada Lovelace","image":"data:image/png;base64,...","error":null}
+# â†’ {"placeholders":["fullName"],"latex":"Ada Lovelace","image":"data:image/png;base64,...","error":null}
 ```
 
 ### Edge and error cases
 
 | Case | Expected |
 | --- | --- |
-| Rapid typing (many keystrokes, no pause) | Debounce collapses them; **at most 1–2** real compiles, not one per character |
-| Newer edit while a preview is in flight | Client aborts the old request (AbortController); server **supersedes** it — the stale one is discarded with **409** and never renders a container |
+| Rapid typing (many keystrokes, no pause) | Debounce collapses them; **at most 1â€“2** real compiles, not one per character |
+| Newer edit while a preview is in flight | Client aborts the old request (AbortController); server **supersedes** it â€” the stale one is discarded with **409** and never renders a container |
 | Identical request within the TTL | Served from cache (`"cached":true`), no second compile |
 | Sandbox down / unavailable | User: **503**; Admin: **200** with `image:null` + `error`. Pane keeps the last good image and shows a note with *Try again* |
 | Compile fails (broken template) | **422** with a generic message; no `pdflatex` log or host path leaks |
-| Malicious field value (`\input{/etc/passwd}`, `\write18{whoami}`) | Neutralized **exactly** as in Phase 4 — the preview shows literal text; the injection re-run proves escaping ran on the preview path too |
+| Malicious field value (`\input{/etc/passwd}`, `\write18{whoami}`) | Neutralized **exactly** as in Phase 4 â€” the preview shows literal text; the injection re-run proves escaping ran on the preview path too |
 | 61st preview in a minute from one IP | **429** (`@Throttle(60/min)`, far more generous than the final-build `10/hour`) |
-| Browser tab closed mid-typing | No orphaned container: the request is aborted client-side, and the sandbox job always force-removes itself (§13) within the 8s preview timeout |
+| Browser tab closed mid-typing | No orphaned container: the request is aborted client-side, and the sandbox job always force-removes itself (Â§13) within the 8s preview timeout |
 
-Security invariants to confirm (unchanged from Phase 4 — the preview is **not** a
+Security invariants to confirm (unchanged from Phase 4 â€” the preview is **not** a
 separate, weaker engine): every value is escaped with the same `escapeLatex`,
 compilation happens only inside the locked-down Docker sandbox, and errors are
 generic. Per-scope concurrency is capped so one user/admin can have at most one
@@ -811,17 +811,83 @@ npx vitest run src/components/SplitPreviewPane.test.tsx \
 
 ## Quick smoke path (5 minutes)
 
-1. `docker compose up -d` → `curl http://localhost:3000/api` = 200.
+1. `docker compose up -d` â†’ `curl http://localhost:3000/api` = 200.
 2. `cd backend && npm test` = all green.
-3. Browser `/register` (CAPTCHA auto-passes) → lands on `/dashboard`.
-4. `/dashboard/jobs` → create + edit + delete a job.
-5. `curl` login without `turnstileToken` → 400 (CAPTCHA enforced).
-6. Seed admin → `/admin/login` → open `users` + `audit-logs`.
-7. `/dashboard/profile/cvs` → upload a PDF → rule-based parse badge appears.
-8. Admin → `/admin/cv-templates` → create + preview + delete a template.
-9. Phase 4 (needs `docker-compose.latex.yml`): `POST /api/cvs/build` → poll to
-   `ready` → download the PDF.
-10. Phase 6: in `/cv-builder`, edit a field and pause ~1s → the right-hand pane
-    renders the compiled PNG; keep typing → it supersedes and re-renders, and no
+3. Browser `/register` (CAPTCHA auto-passes) â†’ lands on `/dashboard`.
+4. `/dashboard/jobs` â†’ create + edit + delete a job.
+5. `curl` login without `turnstileToken` â†’ 400 (CAPTCHA enforced).
+6. Seed admin â†’ `/admin/login` â†’ open `users` + `audit-logs`.
+7. `/dashboard/profile/cvs` â†’ upload a PDF â†’ rule-based parse badge appears.
+8. Admin â†’ `/admin/cv-templates` â†’ create + preview + delete a template.
+9. Phase 4 (needs `docker-compose.latex.yml`): `POST /api/cvs/build` â†’ poll to
+   `ready` â†’ download the PDF.
+10. Phase 6: in `/cv-builder`, edit a field and pause ~1s â†’ the right-hand pane
+    renders the compiled PNG; keep typing â†’ it supersedes and re-renders, and no
     container is left behind (`docker ps -a --filter name=jobtracker-latex`).
 11. Cleanup test users.
+
+
+## 16. MVP4 - Cover Letter Builder (complete)
+
+Prereqs: dev stack up (`docker compose`), one user logged in at :3001, a
+saved job with a description, and one active **cover_letter** template
+(admin -> CV Templates -> Type: cover letter).
+
+### A. AI draft + generation options (Phase 3)
+1. Job details -> **Cover letters** -> **Generate draft**. A draft
+   appears; editing marks it "(edited)".
+2. **Regenerate** keeps the old version: after regenerating, click
+   **Restore previous version** â€” the pre-regenerate text returns.
+3. Generation accepts tone + language + pasted description:
+   `POST /api/jobs/:id/cover-letter` with
+   `{"tone":"Friendly","language":"German","description":"..."}`.
+   The pasted description overrides the saved job description.
+4. AI calls count against the shared monthly AI cap (same budget as CV
+   analysis); `ai_usage` records the call.
+
+### B. LaTeX cover-letter templates (Phase 2 tail)
+5. Admin placeholder reference is type-aware:
+   `GET /api/cv-templates/placeholders?type=cover_letter` returns the
+   8 cover-letter placeholders (fullName, headline, email, phone, date,
+   companyName, recipientName, bodyText), not the CV set.
+6. `{{bodyText}}` inside `\begin{itemize}` (or enumerate/description)
+   is rejected with a clear error; CV-only placeholders (e.g. skills)
+   are rejected in cover-letter templates and vice versa.
+7. Admin preview compiles with cover-letter sample data (type-aware).
+
+### C. Pairing with jobs (Phase 3 original)
+8. Job details -> **CV:** / **Cover letter:** pickers persist via
+   `PATCH /api/jobs/:id`.
+9. `PATCH /api/jobs/:id { cover_letter_id: <foreign id> }` -> 400.
+10. Deleting a linked cover letter nulls `jobs.cover_letter_id`
+    (ON DELETE SET NULL).
+
+### D. Standalone letters + builder (Phase 5/6)
+11. Sidebar -> **Cover Letters** (`/cover-letters`): list shows title,
+    template state, AI/Manual badge, Edited badge, Open/Duplicate/Delete.
+12. **New cover letter** (`/cover-letters/new`): name it, optionally
+    attach to a job (also preselectable via
+    `/cover-letters/new?job=<jobId>`; Job Details has a "Create cover
+    letter for this job" link).
+13. Builder (`/cover-letters/:id`) â€” 3 steps:
+    - **Template**: pick an active cover-letter template.
+    - **Fill**: Manual (8 fields + body textarea, zero AI calls) or
+      AI (Regenerate from job, Shorter / More formal / Translate
+      rewrites, tone + language inputs, Restore previous version).
+    - **Preview & export**: live SplitPreviewPane (debounced, sandbox
+      only) + Export PDF (queued -> compiling -> ready -> download).
+14. Autosave fires 800 ms after typing stops (PATCH
+    `/api/cover-letters/:id/fields`); closing the tab with unsaved
+    changes triggers the browser's unsaved-changes guard.
+15. **Attach to job** picker links a standalone letter to a job; the
+    job details then shows it. Duplicate creates an independent copy.
+16. Export prefills fullName/companyName/date from the letter's fields.
+
+### E. Hardening (Phase 7)
+17. Cross-user: another user's letter id via GET/PATCH/DELETE/fields/
+    duplicate/attach/rewrite/export -> 404/400, never the row.
+    Covered by `backend/src/hardening/cover-letter-scope.spec.ts`.
+18. Manual fill and field saves make **zero** AI calls (covered by
+    `cover-letter.service.spec.ts`).
+19. Both budgets shared: generate/regenerate/rewrite honor the AI
+    monthly cap; cover-letter builds share the compile throttle.

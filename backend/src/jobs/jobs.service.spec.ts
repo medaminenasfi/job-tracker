@@ -114,6 +114,52 @@ describe('JobsService', () => {
   });
 });
 
+describe('JobsService cover_letter_id ownership (MVP4 Phase 3)', () => {
+  it('rejects a cover_letter_id the user does not own', async () => {
+    const db = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+    const repo = { update: jest.fn() };
+    const service = new JobsService(
+      repo as unknown as JobsRepository,
+      db as never,
+    );
+    await expect(
+      service.update('user-A', 'job-1', {
+        cover_letter_id: '11111111-1111-4111-8111-111111111111',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('accepts and forwards an owned cover_letter_id', async () => {
+    const db = { query: jest.fn().mockResolvedValue({ rows: [{ '?column?': 1 }] }) };
+    const repo = { update: jest.fn().mockResolvedValue({ id: 'job-1' }) };
+    const service = new JobsService(
+      repo as unknown as JobsRepository,
+      db as never,
+    );
+    await service.update('user-A', 'job-1', {
+      cover_letter_id: '11111111-1111-4111-8111-111111111111',
+    });
+    expect(repo.update).toHaveBeenCalledWith('user-A', 'job-1', {
+      cover_letter_id: '11111111-1111-4111-8111-111111111111',
+    });
+  });
+
+  it('clears the link on empty string', async () => {
+    const db = { query: jest.fn() };
+    const repo = { update: jest.fn().mockResolvedValue({ id: 'job-1' }) };
+    const service = new JobsService(
+      repo as unknown as JobsRepository,
+      db as never,
+    );
+    await service.update('user-A', 'job-1', { cover_letter_id: '' });
+    expect(repo.update).toHaveBeenCalledWith('user-A', 'job-1', {
+      cover_letter_id: null,
+    });
+    expect(db.query).not.toHaveBeenCalled();
+  });
+});
+
 describe('JobsService missing/foreign job handling', () => {
   let repo: jest.Mocked<
     Pick<

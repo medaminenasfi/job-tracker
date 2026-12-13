@@ -79,6 +79,11 @@ export type AdminJobsQuery = z.infer<typeof adminJobsQuerySchema>;
 // closed set so an unknown locale can never be stored.
 export const templateLanguageSchema = z.enum(['en', 'fr']);
 
+export const templateTypeSchema = z.enum(['cv', 'cover_letter']).default('cv');
+
+// Version without default for update schemas
+export const templateTypeSchemaOptional = z.enum(['cv', 'cover_letter']);
+
 const latexSourceSchema = z
   .string()
   .trim()
@@ -105,6 +110,7 @@ const cvTemplateFieldsSchema = z.object({
   latex_source: latexSourceSchema,
   language: templateLanguageSchema,
   is_active: z.boolean(),
+  template_type: templateTypeSchema,
 });
 
 export const createCvTemplateSchema = cvTemplateFieldsSchema.extend({
@@ -112,14 +118,37 @@ export const createCvTemplateSchema = cvTemplateFieldsSchema.extend({
   is_active: z.boolean().default(true),
 });
 
-export const updateCvTemplateSchema = cvTemplateFieldsSchema
-  .partial()
+// Update schema: omit template_type default so empty objects fail validation
+// Update schema: completely separate from base schema to avoid default value issues
+export const updateCvTemplateSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Name is required').max(120).optional(),
+    description: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().max(2000).optional(),
+    ),
+    preview_image_url: z.preprocess(
+      emptyToUndefined,
+      z
+        .string()
+        .trim()
+        .url('Preview image must be a valid URL')
+        .max(2000)
+        .optional(),
+    ),
+    latex_source: latexSourceSchema.optional(),
+    language: templateLanguageSchema.optional(),
+    is_active: z.boolean().optional(),
+    template_type: z.enum(['cv', 'cover_letter']).optional(),
+  })
+  .strict()
   .refine((value) => Object.keys(value).length > 0, {
     message: 'At least one field is required',
   });
 
 export const cvTemplatePreviewSchema = z.object({
   latex_source: latexSourceSchema,
+  template_type: templateTypeSchema.optional(),
 });
 
 export type CreateCvTemplateInput = z.infer<typeof createCvTemplateSchema>;

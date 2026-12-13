@@ -426,6 +426,7 @@ describe('AdminService', () => {
           latex_source: '{{fullName}}',
           language: 'en',
           is_active: true,
+          template_type: 'cv',
         },
         'a1',
       );
@@ -459,6 +460,7 @@ describe('AdminService', () => {
     });
 
     it('rejects an empty patch', async () => {
+      repo.getCvTemplate.mockResolvedValue({ id: 't1' });
       await expect(
         service.updateCvTemplate('a1', 't1', {}),
       ).rejects.toBeInstanceOf(BadRequestException);
@@ -466,13 +468,14 @@ describe('AdminService', () => {
     });
 
     it('updates a template without re-validating latex when only the name changes', async () => {
-      repo.getCvTemplate.mockResolvedValue({ id: 't1' });
+      repo.getCvTemplate.mockResolvedValue({ id: 't1', template_type: 'cv' });
       repo.updateCvTemplate.mockResolvedValue({ id: 't1', name: 'Renamed' });
       const result = await service.updateCvTemplate('a1', 't1', {
         name: 'Renamed',
       });
       expect(repo.updateCvTemplate).toHaveBeenCalledWith('t1', {
         name: 'Renamed',
+        template_type: 'cv',
       });
       expect(repo.writeAuditLog).toHaveBeenCalledWith(
         'a1',
@@ -489,12 +492,25 @@ describe('AdminService', () => {
         service.updateCvTemplate('a1', 'missing', {
           latex_source: '\\write18{id}',
         }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repo.updateCvTemplate).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid latex on update for existing template', async () => {
+      repo.getCvTemplate.mockResolvedValue({ id: 't1', latex_source: '{{fullName}}' });
+      await expect(
+        service.updateCvTemplate('a1', 't1', {
+          latex_source: '\\write18{id}',
+        }),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(repo.updateCvTemplate).not.toHaveBeenCalled();
+    });
 
+    it('rejects invalid patch', async () => {
+      repo.getCvTemplate.mockResolvedValue({ id: 't1' });
       await expect(
-        service.updateCvTemplate('a1', 'missing', { is_active: false }),
-      ).rejects.toBeInstanceOf(NotFoundException);
+        service.updateCvTemplate('a1', 't1', {}),
+      ).rejects.toBeInstanceOf(BadRequestException);
       expect(repo.updateCvTemplate).not.toHaveBeenCalled();
     });
 
@@ -516,6 +532,7 @@ describe('AdminService', () => {
       expect(previews.renderAdminPreview).toHaveBeenCalledWith(
         'a1',
         'Name: {{fullName}}\\ Contact: {{email}}',
+        'cv',
       );
       expect(result.image).toBe(
         `data:image/png;base64,${Buffer.from('png-bytes').toString('base64')}`,
@@ -623,7 +640,7 @@ describe('AdminService', () => {
     it('exposes the documented placeholder set with field metadata', () => {
       const { placeholders } = service.getCvTemplatePlaceholders();
       expect(placeholders.map((p) => p.token)).toContain('{{fullName}}');
-      expect(placeholders).toHaveLength(10);
+      expect(placeholders).toHaveLength(13);
       // Each entry documents the field for the admin editor, and flags the
       // multi-line ones (each line becomes its own line in the PDF).
       const experience = placeholders.find((p) => p.name === 'experience');

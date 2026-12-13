@@ -42,7 +42,6 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
     const getJobMock = jest.fn().mockResolvedValue({ id: 'j1', user_id: 'u1' });
     const deleteJobMock = jest.fn().mockResolvedValue(undefined);
     const writeAuditLogMock = jest.fn().mockResolvedValue(undefined);
-    const countAdminsMock2 = jest.fn().mockResolvedValue(2);
     const updateUserStatusMock = jest.fn().mockResolvedValue({ id: 'u2', account_status: 'SUSPENDED' });
     const updateUserRoleMock = jest.fn().mockResolvedValue({ id: 'u2', role: 'USER' });
     const deleteUserMock = jest.fn().mockResolvedValue(undefined);
@@ -67,7 +66,6 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
           getJob: jest.fn().mockResolvedValue({ id: 'j1', user_id: 'u1' }),
           deleteJob: jest.fn().mockResolvedValue(undefined),
           writeAuditLog: jest.fn().mockResolvedValue(undefined),
-          countAdmins: jest.fn().mockResolvedValue(2),
           updateUserStatus: jest.fn().mockResolvedValue({ id: 'u2', account_status: 'SUSPENDED' }),
           updateUserRole: jest.fn().mockResolvedValue({ id: 'u2', role: 'USER' }),
           deleteUser: jest.fn().mockResolvedValue(undefined),
