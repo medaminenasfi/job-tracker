@@ -50,6 +50,40 @@ describe('undocumentedPlaceholders', () => {
       [],
     );
   });
+
+  // profile/certificates are real CV fields the builder fills; the checklist
+  // used to omit them and wrongly flagged the shipped CV example.
+  it('accepts profile and certificates for a CV', () => {
+    expect(undocumentedPlaceholders('{{profile}} {{certificates}}')).toEqual([]);
+  });
+
+  // Cover-letter tokens are not CV fields, so a CV template using them is
+  // told to fix them — and the reverse below.
+  it('flags cover-letter placeholders in a CV template', () => {
+    expect(undocumentedPlaceholders('{{bodyText}} {{companyName}}', 'cv')).toEqual(
+      ['bodyText', 'companyName'],
+    );
+  });
+
+  it('validates against the cover-letter set when type is cover_letter', () => {
+    const all = [
+      'fullName',
+      'headline',
+      'email',
+      'phone',
+      'date',
+      'companyName',
+      'recipientName',
+      'bodyText',
+    ];
+    expect(
+      undocumentedPlaceholders(all.map((n) => `{{${n}}}`).join(' '), 'cover_letter'),
+    ).toEqual([]);
+    // A CV-only field is undocumented for a cover letter.
+    expect(undocumentedPlaceholders('{{profile}}', 'cover_letter')).toEqual([
+      'profile',
+    ]);
+  });
 });
 
 describe('activationChecklist', () => {

@@ -9,6 +9,7 @@ import {
   FileText,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   ShieldCheck,
   X,
@@ -22,6 +23,7 @@ const navItems = [
   { href: '/admin/users', label: 'Users', icon: Users },
   { href: '/admin/jobs', label: 'Jobs', icon: Briefcase },
   { href: '/admin/cv-templates', label: 'CV Templates', icon: FileText },
+  { href: '/admin/cover-letter-templates', label: 'Cover Letters', icon: Mail },
   { href: '/admin/audit-logs', label: 'Audit Log', icon: ShieldCheck },
 ];
 

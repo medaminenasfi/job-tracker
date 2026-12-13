@@ -23,4 +23,10 @@ services:
     environment:
       - DOCKER_SOCKET=/var/run/docker.sock
       - LATEX_WORKER_IMAGE=jobtracker/latex-worker:latest
-      - LATEX_COMPILE_TIMEOUT_MS=15000
+      # Full builds of a rich CV/letter plus cold Metafont font generation can
+      # exceed the 15s default, so give the final compile room.
+      - LATEX_COMPILE_TIMEOUT_MS=60000
+      # The live preview default (8s) is too tight on Docker Desktop: a cold
+      # container regenerates T1/EC bitmap fonts in its tmpfs, which alone can
+      # pass 8s and surface to the user as a 503 "preview unavailable".
+      - LATEX_PREVIEW_TIMEOUT_MS=30000

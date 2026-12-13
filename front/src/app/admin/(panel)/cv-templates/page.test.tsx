@@ -434,4 +434,42 @@ describe('AdminCvTemplatesPage', () => {
       ),
     ).toBeTruthy();
   });
+
+  // ---- Type scoping (dedicated CV page) ----
+
+  // This page is CV-only: it documents the CV placeholders, seeds the CV
+  // example, and offers no way to switch type — cover letters live on their own
+  // page (/admin/cover-letter-templates), which shares the same editor.
+  it('is scoped to CV templates with no type selector', async () => {
+    renderPage();
+    await screen.findByText('Classic');
+    fireEvent.click(screen.getByRole('button', { name: 'New template' }));
+
+    expect(apiJsonMock).toHaveBeenCalledWith(
+      '/api/admin/cv-templates/placeholders?type=cv',
+    );
+    expect(
+      ((await screen.findByLabelText('LaTeX source')) as HTMLTextAreaElement).value,
+    ).toBe(EXAMPLE_CV_TEMPLATE);
+    expect(screen.queryByLabelText('Template type')).toBeNull();
+  });
+
+  // The general list endpoint returns every type; this page must show only CVs.
+  it('lists only CV templates, hiding cover-letter rows', async () => {
+    apiJsonMock.mockImplementation((path: string) => {
+      if (path.startsWith('/api/admin/cv-templates/placeholders')) return Promise.resolve(PLACEHOLDERS);
+      if (path.startsWith('/api/admin/cv-templates?')) {
+        return Promise.resolve([
+          { ...TEMPLATE, id: 'cv1', name: 'Classic CV', template_type: 'cv' },
+          { ...TEMPLATE, id: 'cl1', name: 'Starter Cover Letter', template_type: 'cover_letter' },
+        ]);
+      }
+      if (path === '/api/admin/cv-templates/preview') return Promise.resolve(PREVIEW);
+      return Promise.resolve(TEMPLATE);
+    });
+    renderPage();
+
+    expect(await screen.findByText('Classic CV')).toBeTruthy();
+    expect(screen.queryByText('Starter Cover Letter')).toBeNull();
+  });
 });
