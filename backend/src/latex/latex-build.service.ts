@@ -101,7 +101,9 @@ export class LatexBuildService implements OnModuleInit {
     return result.rows as CvTemplateSummary[];
   }
 
-  async getActiveCoverLetterTemplate(templateId: string): Promise<BuildTemplate> {
+  async getActiveCoverLetterTemplate(
+    templateId: string,
+  ): Promise<BuildTemplate> {
     const result = await this.db.query(
       `SELECT id, name, latex_source FROM cv_templates
        WHERE id = $1 AND is_active = true AND template_type = 'cover_letter'`,
@@ -109,7 +111,8 @@ export class LatexBuildService implements OnModuleInit {
     );
     const template = result.rows[0] as
       { id: string; name: string; latex_source: string } | undefined;
-    if (!template) throw new NotFoundException('Cover letter template not found');
+    if (!template)
+      throw new NotFoundException('Cover letter template not found');
     return template;
   }
 
@@ -323,7 +326,9 @@ export class LatexBuildService implements OnModuleInit {
         parsed.error.issues[0]?.message ?? 'Invalid input',
       );
     }
-    const template = await this.getActiveCoverLetterTemplate(parsed.data.template_id);
+    const template = await this.getActiveCoverLetterTemplate(
+      parsed.data.template_id,
+    );
     const result = await this.db.query(
       `INSERT INTO generated_cover_letters (id, user_id, template_id, field_values, status)
        VALUES ($1, $2, $3, $4, 'queued')
@@ -367,10 +372,16 @@ export class LatexBuildService implements OnModuleInit {
     });
   }
 
-  private async processCoverLetter(row: GeneratedCoverLetterRow, template: BuildTemplate) {
+  private async processCoverLetter(
+    row: GeneratedCoverLetterRow,
+    template: BuildTemplate,
+  ) {
     await this.setCoverLetterStatus(row.id, row.user_id, 'compiling');
     try {
-      const outcome = await this.compiler.compile(template.latex_source, row.field_values);
+      const outcome = await this.compiler.compile(
+        template.latex_source,
+        row.field_values,
+      );
       if (!outcome.ok) {
         await this.setCoverLetterStatus(
           row.id,

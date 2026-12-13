@@ -144,8 +144,7 @@ export class JobsRepository {
     let values: any[] = [status, new Date(), userId, jobId];
 
     if (applied_at) {
-      query =
-        `UPDATE jobs SET status = $1, updated_at = $2, applied_at = $3,
+      query = `UPDATE jobs SET status = $1, updated_at = $2, applied_at = $3,
            follow_up_at = $3::timestamptz + interval '7 days', follow_up_sent = false
          WHERE user_id = $4 AND id = $5 RETURNING *`;
       values = [status, new Date(), applied_at, userId, jobId];

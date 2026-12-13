@@ -16,8 +16,7 @@ import { extractPdfText, PdfTextToolMissingError } from './pdf-text';
 const integration =
   process.env.CV_INTEGRATION === '1' ? describe : describe.skip;
 
-const fixture = (name: string) =>
-  join(process.cwd(), 'test', 'fixtures', name);
+const fixture = (name: string) => join(process.cwd(), 'test', 'fixtures', name);
 
 /** Resolved once, at collection time, so no test can pass vacuously. */
 function hasPoppler(): boolean {

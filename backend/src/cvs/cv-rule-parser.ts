@@ -312,7 +312,12 @@ export class CvRuleParserService {
       // "Anglais                    Professionnel". Collapse the run, and drop the
       // sentence punctuation that trails the last item of a bullet, or every
       // chip in the CV builder renders with a stray gap or full stop.
-      .map((s) => s.replace(/\s+/g, ' ').trim().replace(/[.,;:]+$/, ''))
+      .map((s) =>
+        s
+          .replace(/\s+/g, ' ')
+          .trim()
+          .replace(/[.,;:]+$/, ''),
+      )
       .filter((s) => s.length >= 1 && s.length <= 60);
     // Known limitation: the structured model has no separate languages field, so
     // a "Langues" block lands in skills alongside the technologies. Dropping it

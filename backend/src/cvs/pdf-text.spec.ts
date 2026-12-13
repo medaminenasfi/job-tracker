@@ -1,15 +1,11 @@
 import { execFile } from 'child_process';
 import { mkdtemp, rm, writeFile } from 'fs/promises';
-import { tmpdir } from 'os';
 import { join } from 'path';
-import { promisify } from 'util';
 import { extractPdfText, PdfTextToolMissingError } from './pdf-text';
 
 // join() rather than a literal, so the expectations hold on Windows too.
 const DIR = '/tmp/cv-pdftext-abc';
 const FILE = join(DIR, 'cv.pdf');
-
-const run = promisify(execFile);
 
 jest.mock('child_process', () => ({ execFile: jest.fn() }));
 jest.mock('fs/promises', () => ({
@@ -34,8 +30,12 @@ beforeEach(() => {
   // execFile is promisified at module load, so the mock has to behave like the
   // callback form: (file, args, options, cb).
   execFileMock.mockImplementation(
-    (_f: string, _a: string[], _o: unknown, cb: (e: unknown, r: unknown) => void) =>
-      cb(null, { stdout: 'Ada Lovelace\nSenior Engineer\n', stderr: '' }),
+    (
+      _f: string,
+      _a: string[],
+      _o: unknown,
+      cb: (e: unknown, r: unknown) => void,
+    ) => cb(null, { stdout: 'Ada Lovelace\nSenior Engineer\n', stderr: '' }),
   );
 });
 
@@ -109,13 +109,10 @@ describe('extractPdfText', () => {
 
   it('reports a missing poppler so the caller can degrade', async () => {
     execFileMock.mockImplementation(
-      (
-        _f: string,
-        _a: string[],
-        _o: unknown,
-        cb: (e: unknown) => void,
-      ) => {
-        const error: NodeJS.ErrnoException = new Error('spawn pdftotext ENOENT');
+      (_f: string, _a: string[], _o: unknown, cb: (e: unknown) => void) => {
+        const error: NodeJS.ErrnoException = new Error(
+          'spawn pdftotext ENOENT',
+        );
         error.code = 'ENOENT';
         cb(error);
       },
@@ -129,12 +126,7 @@ describe('extractPdfText', () => {
   // tool: the caller shows a different message for each.
   it('rethrows a real extraction failure as-is', async () => {
     execFileMock.mockImplementation(
-      (
-        _f: string,
-        _a: string[],
-        _o: unknown,
-        cb: (e: unknown) => void,
-      ) => {
+      (_f: string, _a: string[], _o: unknown, cb: (e: unknown) => void) => {
         const error: NodeJS.ErrnoException = new Error(
           'Command failed: Syntax Error: encrypted',
         );
@@ -157,12 +149,8 @@ describe('extractPdfText', () => {
 
     rmMock.mockClear();
     execFileMock.mockImplementation(
-      (
-        _f: string,
-        _a: string[],
-        _o: unknown,
-        cb: (e: unknown) => void,
-      ) => cb(new Error('boom')),
+      (_f: string, _a: string[], _o: unknown, cb: (e: unknown) => void) =>
+        cb(new Error('boom')),
     );
     await expect(extractPdfText(PDF)).rejects.toThrow('boom');
     expect(rmMock).toHaveBeenCalledWith(DIR, {

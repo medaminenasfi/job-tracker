@@ -198,11 +198,23 @@ describe('LatexBuildService', () => {
 
   it('lists only active templates including their LaTeX source', async () => {
     db.query.mockResolvedValue({
-      rows: [{ id: TEMPLATE_ID, name: 'Classic', language: 'en', latex_source: '{{fullName}}' }],
+      rows: [
+        {
+          id: TEMPLATE_ID,
+          name: 'Classic',
+          language: 'en',
+          latex_source: '{{fullName}}',
+        },
+      ],
     });
 
     await expect(service.listActiveTemplates()).resolves.toEqual([
-      { id: TEMPLATE_ID, name: 'Classic', language: 'en', latex_source: '{{fullName}}' },
+      {
+        id: TEMPLATE_ID,
+        name: 'Classic',
+        language: 'en',
+        latex_source: '{{fullName}}',
+      },
     ]);
     const [sql] = (db.query.mock.calls as unknown[][])[0] as [string];
     expect(sql).toContain('is_active = true');

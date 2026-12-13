@@ -50,7 +50,13 @@ export function CoverLetterBuilder({ letterId }: { letterId: string }) {
   const [body, setBody] = useState('');
   const [title, setTitle] = useState('');
   const [templateId, setTemplateId] = useState('');
-  const [fillMode, setFillMode] = useState<'manual' | 'ai'>('manual');
+  const [fillMode, setFillMode] = useState<'manual' | 'ai'>(() =>
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('mode') === 'ai'
+      ? 'ai'
+      : 'manual',
+  );
+  const autoExported = useRef(false);
   const [tone, setTone] = useState('Professional');
   const [language, setLanguage] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -141,6 +147,17 @@ export function CoverLetterBuilder({ letterId }: { letterId: string }) {
       }),
     onSuccess: (created) => setBuild(created),
   });
+
+  // "Download" from the list opens the builder with ?export=1: jump to the
+  // preview step and start the export once the letter is hydrated.
+  useEffect(() => {
+    if (autoExported.current || !letter || !templateId || !body.trim()) return;
+    if (new URLSearchParams(window.location.search).get('export') !== '1') return;
+    autoExported.current = true;
+    setStep(2);
+    exportMutation.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [letter?.id, templateId, body]);
 
   // Poll export status.
   useEffect(() => {

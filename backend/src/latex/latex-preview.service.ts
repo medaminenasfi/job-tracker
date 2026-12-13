@@ -14,10 +14,7 @@ import {
   type PreviewOutcome,
 } from './latex-compiler.service';
 import { LatexBuildService } from './latex-build.service';
-import {
-  buildCvSchema,
-  buildCoverLetterSchema,
-} from './latex-build.schemas';
+import { buildCvSchema, buildCoverLetterSchema } from './latex-build.schemas';
 import type { LatexFailure } from './latex-log';
 import {
   CV_TEMPLATE_SAMPLE_DATA,
@@ -170,10 +167,7 @@ export class LatexPreviewService {
         ? COVER_LETTER_TEMPLATE_SAMPLE_DATA
         : CV_TEMPLATE_SAMPLE_DATA;
     return this.render(`admin:${adminId}`, key, () =>
-      this.compiler.compilePreview(
-        source,
-        sample as Partial<Record<CvTemplatePlaceholder, string>>,
-      ),
+      this.compiler.compilePreview(source, sample),
     );
   }
 
@@ -223,7 +217,8 @@ export class LatexPreviewService {
     compile: () => Promise<PreviewOutcome>,
   ): Promise<PreviewResult> {
     const outcome = await compile();
-    if (!outcome.ok) throw this.toHttpException(outcome.reason, outcome.failure);
+    if (!outcome.ok)
+      throw this.toHttpException(outcome.reason, outcome.failure);
     this.writeCache(key, outcome.png);
     return { png: outcome.png, cached: false };
   }

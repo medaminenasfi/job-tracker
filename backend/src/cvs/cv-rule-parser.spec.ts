@@ -164,7 +164,9 @@ Skills developed during the role include React
 Skills
 Docker`);
     expect(data.experience).toHaveLength(1);
-    expect(data.experience[0].text).toContain('Skills developed during the role');
+    expect(data.experience[0].text).toContain(
+      'Skills developed during the role',
+    );
     expect(data.skills).toEqual(['Docker']);
   });
 

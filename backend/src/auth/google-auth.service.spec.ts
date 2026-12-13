@@ -14,10 +14,18 @@ function makeProfile(
   const email = over.email === undefined ? 'jane@example.com' : over.email;
   return {
     id: over.id ?? 'google-123',
+    provider: 'google',
+    profileUrl: '',
+    _raw: '',
     displayName: over.displayName ?? 'Jane Doe',
     emails: email ? [{ value: email, verified: over.verified ?? true }] : [],
     photos: [{ value: 'https://avatar.example/p.png' }],
     _json: {
+      iss: 'https://accounts.google.com',
+      aud: 'test-client-id',
+      sub: over.id ?? 'google-123',
+      iat: 0,
+      exp: 0,
       email: email ?? undefined,
       email_verified: over.verified ?? true,
       picture: 'https://avatar.example/p.png',

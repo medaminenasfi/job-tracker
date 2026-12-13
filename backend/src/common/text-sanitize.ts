@@ -12,8 +12,11 @@
 
 // Every C0 control except the whitespace we rely on (\t \n \r), plus DEL and the
 // C1 range. None of these are ever legitimate CV content.
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
+
+// Matching control characters is the whole point of this regex.
+const CONTROL_CHARS_RE =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
 
 /** Removes control characters that break extraction output and the LaTeX build. */
 export function stripControlChars(value: string): string {

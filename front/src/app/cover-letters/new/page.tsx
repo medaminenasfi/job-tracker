@@ -35,7 +35,13 @@ function NewCoverLetterView() {
       }
       return created;
     },
-    onSuccess: (created) => router.replace(`/cover-letters/${created.id}`),
+    onSuccess: (created) => {
+      const mode =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('mode')
+          : null;
+      router.replace(`/cover-letters/${created.id}${mode === 'ai' ? '?mode=ai' : ''}`);
+    },
   });
 
   return (

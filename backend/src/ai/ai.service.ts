@@ -231,9 +231,13 @@ export class AiService {
     }
     let body: { choices?: { message?: { content?: string } }[] };
     try {
-      body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+      body = (await res.json()) as {
+        choices?: { message?: { content?: string } }[];
+      };
     } catch (err) {
-      this.logger.warn(`AI provider response unreadable: ${describeError(err)}`);
+      this.logger.warn(
+        `AI provider response unreadable: ${describeError(err)}`,
+      );
       throw this.providerError(err);
     }
     const content = body.choices?.[0]?.message?.content;

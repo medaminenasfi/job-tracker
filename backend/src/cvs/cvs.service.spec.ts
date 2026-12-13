@@ -86,9 +86,9 @@ beforeEach(() => {
   unlinkMock.mockReset();
   // No stored file by default — tests that exercise refreshExtractedText
   // override this. Keeps every existing expectations unchanged.
-  readFileMock.mockReset().mockRejectedValue(
-    Object.assign(new Error('gone'), { code: 'ENOENT' }),
-  );
+  readFileMock
+    .mockReset()
+    .mockRejectedValue(Object.assign(new Error('gone'), { code: 'ENOENT' }));
   aiParserMock.mockReset();
   enforceMonthlyCapMock.mockReset();
   recordCallMock.mockReset();
@@ -251,14 +251,18 @@ describe('CvsService', () => {
     const day = new Date('2026-03-04T10:00:00Z');
 
     it('keeps a label the user actually typed', () => {
-      expect(
-        defaultCvLabel('  Backend CV  ', { fullName: 'Ada' }, day),
-      ).toBe('Backend CV');
+      expect(defaultCvLabel('  Backend CV  ', { fullName: 'Ada' }, day)).toBe(
+        'Backend CV',
+      );
     });
 
     it('combines the parsed name and headline', () => {
       expect(
-        defaultCvLabel('', { fullName: 'Ada Lovelace', headline: 'Senior Engineer' }, day),
+        defaultCvLabel(
+          '',
+          { fullName: 'Ada Lovelace', headline: 'Senior Engineer' },
+          day,
+        ),
       ).toBe('Ada Lovelace — Senior Engineer');
     });
 

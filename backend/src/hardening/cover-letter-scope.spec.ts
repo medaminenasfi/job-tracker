@@ -13,7 +13,11 @@ import { AiService } from '../ai/ai.service';
 
 describe('cover-letter scoping (Phase 4 hardening)', () => {
   let db: { query: jest.Mock };
-  let ai: { completeText: jest.Mock; enforceMonthlyCap: jest.Mock; recordCall: jest.Mock };
+  let ai: {
+    completeText: jest.Mock;
+    enforceMonthlyCap: jest.Mock;
+    recordCall: jest.Mock;
+  };
 
   beforeEach(() => {
     db = { query: jest.fn().mockResolvedValue({ rows: [] }) };
@@ -36,8 +40,7 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
   }
 
   it('listByJob checks job ownership before reading letters', async () => {
-    db.query
-      .mockResolvedValueOnce({ rows: [] }) // ownership check: not found
+    db.query.mockResolvedValueOnce({ rows: [] }); // ownership check: not found
     await expect(
       setupCoverLetters().then((s) => s.listByJob('job-foreign', 'u1')),
     ).rejects.toThrow();
@@ -53,7 +56,7 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
     await expect(service.getById('cl1', 'u1')).rejects.toThrow();
   });
 
-  it('update cannot touch another user\'s letter', async () => {
+  it("update cannot touch another user's letter", async () => {
     db.query
       .mockResolvedValueOnce({ rows: [{ id: 'cl1', job_id: 'j1' }] })
       .mockResolvedValueOnce({ rows: [] }); // ownership check fails
@@ -63,8 +66,12 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
 
   it('generate enforces the shared monthly AI cap and records the call', async () => {
     db.query
-      .mockResolvedValueOnce({ rows: [{ id: 'j1', title: 'T', company: 'C', description: null }] }) // job
-      .mockResolvedValueOnce({ rows: [{ headline: null, bio: null, skills: [] }] }) // profile
+      .mockResolvedValueOnce({
+        rows: [{ id: 'j1', title: 'T', company: 'C', description: null }],
+      }) // job
+      .mockResolvedValueOnce({
+        rows: [{ headline: null, bio: null, skills: [] }],
+      }) // profile
       .mockResolvedValueOnce({ rows: [] }) // cv_id lookup
       .mockResolvedValueOnce({ rows: [{ id: 'cl1' }] }); // insert
     const service = await setupCoverLetters();
@@ -77,8 +84,12 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
     db.query
       .mockResolvedValueOnce({ rows: [{ id: 'cl1', job_id: 'j1' }] }) // getById
       .mockResolvedValueOnce({ rows: [{ id: 'j1' }] }) // ownership
-      .mockResolvedValueOnce({ rows: [{ id: 'j1', title: 'T', company: 'C', description: null }] }) // job
-      .mockResolvedValueOnce({ rows: [{ headline: null, bio: null, skills: [] }] }) // profile
+      .mockResolvedValueOnce({
+        rows: [{ id: 'j1', title: 'T', company: 'C', description: null }],
+      }) // job
+      .mockResolvedValueOnce({
+        rows: [{ headline: null, bio: null, skills: [] }],
+      }) // profile
       .mockResolvedValueOnce({ rows: [] }) // cv_id
       .mockResolvedValueOnce({ rows: [{ id: 'cl1' }] }); // update
     const service = await setupCoverLetters();
@@ -111,15 +122,21 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
       fields: { companyName: 'Acme' },
     });
     const calls = db.query.mock.calls as [string, unknown[]][];
-    const insert = calls.find((c) => c[0].includes('INSERT INTO generated_cover_letters'));
+    const insert = calls.find((c) =>
+      c[0].includes('INSERT INTO generated_cover_letters'),
+    );
     expect(insert).toBeDefined();
-    expect((insert![1] as unknown[])[1]).toBe('u1');
+    expect(insert![1][1]).toBe('u1');
 
     db.query.mockResolvedValueOnce({ rows: [] });
     await expect(service.findCoverLetter('u1', 'g1')).rejects.toThrow();
     const findCall = calls
       .concat(db.query.mock.calls as [string, unknown[]][])
-      .find((c) => c[0].includes('FROM generated_cover_letters WHERE id = $1 AND user_id = $2'));
+      .find((c) =>
+        c[0].includes(
+          'FROM generated_cover_letters WHERE id = $1 AND user_id = $2',
+        ),
+      );
     expect(findCall).toBeDefined();
   });
 
@@ -144,7 +161,7 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
   // Resource-route methods (Phase 5): every one resolves the letter
   // through getById first, so a foreign user_id is a 404, never a
   // leak or a write.
-  it('updateFields cannot modify another user\'s letter', async () => {
+  it("updateFields cannot modify another user's letter", async () => {
     db.query.mockResolvedValueOnce({
       rows: [{ id: 'cl1', user_id: 'u2' }],
     });
@@ -158,7 +175,7 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
     );
   });
 
-  it('attachToJob cannot link another user\'s letter', async () => {
+  it("attachToJob cannot link another user's letter", async () => {
     db.query.mockResolvedValueOnce({
       rows: [{ id: 'cl1', user_id: 'u2' }],
     });
@@ -170,7 +187,7 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
     ).toBe(false);
   });
 
-  it('duplicate cannot copy another user\'s letter', async () => {
+  it("duplicate cannot copy another user's letter", async () => {
     db.query.mockResolvedValueOnce({
       rows: [{ id: 'cl1', user_id: 'u2' }],
     });
@@ -182,7 +199,7 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
     );
   });
 
-  it('rewriteBody cannot rewrite another user\'s letter and makes no AI call', async () => {
+  it("rewriteBody cannot rewrite another user's letter and makes no AI call", async () => {
     db.query.mockResolvedValueOnce({
       rows: [{ id: 'cl1', user_id: 'u2', body_text: 'secret' }],
     });
@@ -207,7 +224,7 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
     expect(update![1]).toEqual(['draft', 'cl1', 'old body']);
   });
 
-  it('restorePrevious cannot restore another user\'s letter', async () => {
+  it("restorePrevious cannot restore another user's letter", async () => {
     db.query.mockResolvedValueOnce({
       rows: [{ id: 'cl1', user_id: 'u2', previous_content: 'secret' }],
     });
@@ -224,7 +241,9 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
     const service = await setupCoverLetters();
     await service.create('u1', { title: 'Mine', body_text: 'hi' });
     const calls = db.query.mock.calls as [string, unknown[]][];
-    const insert = calls.find((c) => c[0].includes('INSERT INTO cover_letters'));
+    const insert = calls.find((c) =>
+      c[0].includes('INSERT INTO cover_letters'),
+    );
     expect(insert).toBeDefined();
     // source is a SQL literal, so the params are user_id, title, template_id, fields, body_text
     expect(insert![1][0]).toBe('u1');

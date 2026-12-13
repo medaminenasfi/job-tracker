@@ -4,7 +4,6 @@ import {
   CV_TEMPLATE_PLACEHOLDERS,
   type CoverLetterPlaceholder,
   type CvTemplatePlaceholder,
-  mergeTemplate,
 } from './latex-template';
 import { CvStructuredData as CvStructuredDataType } from '../cvs/cv-schemas';
 
@@ -121,14 +120,38 @@ export const COVER_LETTER_FIELD_META: Record<
   CoverLetterPlaceholder,
   { label: string; hint: string; multiline: boolean }
 > = {
-  fullName: { label: 'Full name', hint: 'Your name at the top of the letter', multiline: false },
-  headline: { label: 'Headline', hint: 'One line under the name, e.g. Senior Full-Stack Engineer', multiline: false },
+  fullName: {
+    label: 'Full name',
+    hint: 'Your name at the top of the letter',
+    multiline: false,
+  },
+  headline: {
+    label: 'Headline',
+    hint: 'One line under the name, e.g. Senior Full-Stack Engineer',
+    multiline: false,
+  },
   email: { label: 'Email', hint: 'Contact email address', multiline: false },
   phone: { label: 'Phone', hint: 'Contact phone number', multiline: false },
-  date: { label: 'Date', hint: 'The date at the top of the letter, e.g. 7 October 2026', multiline: false },
-  companyName: { label: 'Company name', hint: 'The recipient company', multiline: false },
-  recipientName: { label: 'Recipient name', hint: 'The addressee, e.g. Hiring Manager', multiline: false },
-  bodyText: { label: 'Body text', hint: 'The main body of the letter; each newline becomes its own line in the PDF', multiline: true },
+  date: {
+    label: 'Date',
+    hint: 'The date at the top of the letter, e.g. 7 October 2026',
+    multiline: false,
+  },
+  companyName: {
+    label: 'Company name',
+    hint: 'The recipient company',
+    multiline: false,
+  },
+  recipientName: {
+    label: 'Recipient name',
+    hint: 'The addressee, e.g. Hiring Manager',
+    multiline: false,
+  },
+  bodyText: {
+    label: 'Body text',
+    hint: 'The main body of the letter; each newline becomes its own line in the PDF',
+    multiline: true,
+  },
 };
 
 // Generated row types

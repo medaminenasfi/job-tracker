@@ -1,24 +1,23 @@
 // Phase 8 hardening: orphaned container cleanup tests.
 // Confirms no containers left behind after timeout, forced kill, or crash.
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect } from '@jest/globals';
 import { LatexCompilerService } from '../latex/latex-compiler.service';
 import { DockerEngine } from '../latex/docker-engine';
 
-const runIntegration = process.env.LATEX_INTEGRATION === '1' ? describe : describe.skip;
+const runIntegration =
+  process.env.LATEX_INTEGRATION === '1' ? describe : describe.skip;
 
 const doc = (body: string) =>
   `\\documentclass[11pt]{article}\\begin{document}${body}\\end{document}`;
 
-function looksLikePdf(pdf: Buffer): boolean {
-  return (
-    pdf.length > 1000 &&
-    pdf.subarray(0, 5).toString() === '%PDF-' &&
-    pdf.subarray(-1024).includes(Buffer.from('%%EOF'))
-  );
-}
-
 async function countJobContainers(engine: DockerEngine): Promise<number> {
-  const res = await (engine as any).send('GET', '/containers/json?all=true', undefined, 5000, true);
+  const res = await (engine as any).send(
+    'GET',
+    '/containers/json?all=true',
+    undefined,
+    5000,
+    true,
+  );
   const list = res.json;
   if (!Array.isArray(list)) return 0;
   return list.filter(
@@ -83,7 +82,7 @@ runIntegration('Orphaned container cleanup', () => {
   it('handles container kill gracefully', async () => {
     const before = await countJobContainers(engine);
     const compilePromise = compiler.compile(doc('plain text'), {});
-    await new Promise(r => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 200));
     await compilePromise;
     const after = await countJobContainers(engine);
     expect(after).toBe(before);

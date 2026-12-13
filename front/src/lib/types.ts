@@ -241,6 +241,7 @@ export interface CoverLetter {
   title?: string | null;
   source?: 'ai' | 'manual';
   template_id?: string | null;
+  template_name?: string | null;
   fields?: Partial<Record<CoverLetterField, string>>;
   body_text?: string;
   content: string;

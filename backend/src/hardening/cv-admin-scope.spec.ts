@@ -27,7 +27,10 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
       providers: [
         CvsService,
         { provide: DbService, useValue: db },
-        { provide: AiService, useValue: { enforceMonthlyCap: jest.fn(), recordCall: jest.fn() } },
+        {
+          provide: AiService,
+          useValue: { enforceMonthlyCap: jest.fn(), recordCall: jest.fn() },
+        },
         { provide: CvAiParserService, useValue: { parse: jest.fn() } },
         { provide: CvRuleParserService, useValue: { parse: jest.fn() } },
       ],
@@ -36,50 +39,63 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
   }
 
   async function setupAdmin() {
-    const listUsersMock = jest.fn().mockResolvedValue({ rows: [] });
-    const countAdminsMock = jest.fn().mockResolvedValue(2);
-    const listJobsMock = jest.fn().mockResolvedValue({ rows: [] });
-    const getJobMock = jest.fn().mockResolvedValue({ id: 'j1', user_id: 'u1' });
-    const deleteJobMock = jest.fn().mockResolvedValue(undefined);
-    const writeAuditLogMock = jest.fn().mockResolvedValue(undefined);
-    const updateUserStatusMock = jest.fn().mockResolvedValue({ id: 'u2', account_status: 'SUSPENDED' });
-    const updateUserRoleMock = jest.fn().mockResolvedValue({ id: 'u2', role: 'USER' });
-    const deleteUserMock = jest.fn().mockResolvedValue(undefined);
-    const getUserJobCountsMock = jest.fn().mockResolvedValue([]);
-    const getUserJobsMock = jest.fn().mockResolvedValue([]);
-    const listCvTemplatesMock = jest.fn().mockResolvedValue([]);
-    const getCvTemplateMock = jest.fn().mockResolvedValue({ id: 't1', name: 'Test', latex_source: '{{fullName}}' });
-    const createCvTemplateMock = jest.fn().mockResolvedValue({ id: 't1', name: 'Test' });
-    const updateCvTemplateMock = jest.fn().mockResolvedValue({ id: 't1', name: 'Renamed' });
-    const deleteCvTemplateMock = jest.fn().mockResolvedValue(undefined);
-    const countGeneratedCvsForTemplateMock = jest.fn().mockResolvedValue(0);
-    const renderAdminPreviewMock = jest.fn().mockResolvedValue({ png: Buffer.from('png-bytes'), cached: false });
-
     const module = await Test.createTestingModule({
       providers: [
         AdminService,
         { provide: DbService, useValue: db },
-        { provide: AdminRepository, useValue: {
-          listUsers: jest.fn().mockResolvedValue({ rows: [] }),
-          countAdmins: jest.fn().mockResolvedValue(2),
-          listJobs: jest.fn().mockResolvedValue({ rows: [] }),
-          getJob: jest.fn().mockResolvedValue({ id: 'j1', user_id: 'u1' }),
-          deleteJob: jest.fn().mockResolvedValue(undefined),
-          writeAuditLog: jest.fn().mockResolvedValue(undefined),
-          updateUserStatus: jest.fn().mockResolvedValue({ id: 'u2', account_status: 'SUSPENDED' }),
-          updateUserRole: jest.fn().mockResolvedValue({ id: 'u2', role: 'USER' }),
-          deleteUser: jest.fn().mockResolvedValue(undefined),
-          getUserJobCounts: jest.fn().mockResolvedValue([]),
-          getUserJobs: jest.fn().mockResolvedValue([]),
-          listCvTemplates: jest.fn().mockResolvedValue([]),
-          getCvTemplate: jest.fn().mockResolvedValue({ id: 't1', name: 'Test', latex_source: '{{fullName}}' }),
-          createCvTemplate: jest.fn().mockResolvedValue({ id: 't1', name: 'Test' }),
-          updateCvTemplate: jest.fn().mockResolvedValue({ id: 't1', name: 'Renamed' }),
-          deleteCvTemplate: jest.fn().mockResolvedValue(undefined),
-          countGeneratedCvsForTemplate: jest.fn().mockResolvedValue(0),
-        }},
-        { provide: AuthService, useValue: { verifyCredentials: jest.fn().mockResolvedValue({ id: 'a1', role: 'ADMIN', account_status: 'ACTIVE' }) } },
-        { provide: LatexPreviewService, useValue: { renderAdminPreview: jest.fn().mockResolvedValue({ png: Buffer.from('png-bytes'), cached: false }) } },
+        {
+          provide: AdminRepository,
+          useValue: {
+            listUsers: jest.fn().mockResolvedValue({ rows: [] }),
+            countAdmins: jest.fn().mockResolvedValue(2),
+            listJobs: jest.fn().mockResolvedValue({ rows: [] }),
+            getJob: jest.fn().mockResolvedValue({ id: 'j1', user_id: 'u1' }),
+            deleteJob: jest.fn().mockResolvedValue(undefined),
+            writeAuditLog: jest.fn().mockResolvedValue(undefined),
+            updateUserStatus: jest
+              .fn()
+              .mockResolvedValue({ id: 'u2', account_status: 'SUSPENDED' }),
+            updateUserRole: jest
+              .fn()
+              .mockResolvedValue({ id: 'u2', role: 'USER' }),
+            deleteUser: jest.fn().mockResolvedValue(undefined),
+            getUserJobCounts: jest.fn().mockResolvedValue([]),
+            getUserJobs: jest.fn().mockResolvedValue([]),
+            listCvTemplates: jest.fn().mockResolvedValue([]),
+            getCvTemplate: jest.fn().mockResolvedValue({
+              id: 't1',
+              name: 'Test',
+              latex_source: '{{fullName}}',
+            }),
+            createCvTemplate: jest
+              .fn()
+              .mockResolvedValue({ id: 't1', name: 'Test' }),
+            updateCvTemplate: jest
+              .fn()
+              .mockResolvedValue({ id: 't1', name: 'Renamed' }),
+            deleteCvTemplate: jest.fn().mockResolvedValue(undefined),
+            countGeneratedCvsForTemplate: jest.fn().mockResolvedValue(0),
+          },
+        },
+        {
+          provide: AuthService,
+          useValue: {
+            verifyCredentials: jest.fn().mockResolvedValue({
+              id: 'a1',
+              role: 'ADMIN',
+              account_status: 'ACTIVE',
+            }),
+          },
+        },
+        {
+          provide: LatexPreviewService,
+          useValue: {
+            renderAdminPreview: jest.fn().mockResolvedValue({
+              png: Buffer.from('png-bytes'),
+              cached: false,
+            }),
+          },
+        },
       ],
     }).compile();
     return module.get(AdminService);
@@ -102,10 +118,10 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
       .mockResolvedValueOnce({ rows: [{ id: 'cv1' }], rowCount: 1 }); // update
     await service.update('u1', 'cv1', { label: 'New' }).catch(() => {});
     const calls = db.query.mock.calls as [string, unknown[]][];
-    const updateCall = calls.find(c => c[0].includes('UPDATE cvs SET'));
+    const updateCall = calls.find((c) => c[0].includes('UPDATE cvs SET'));
     expect(updateCall).toBeDefined();
     expect(updateCall![0]).toContain('WHERE id = $3 AND user_id = $4');
-    const updateParams = updateCall![1] as unknown[];
+    const updateParams = updateCall![1];
     expect(updateParams[2]).toEqual('cv1');
     expect(updateParams[3]).toEqual('u1');
   });
@@ -117,7 +133,7 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
       .mockResolvedValueOnce({ rowCount: 1 }); // delete
     await service.remove('u1', 'cv1').catch(() => {});
     const calls = db.query.mock.calls as [string, unknown[]][];
-    const deleteCall = calls.find(c => c[0].includes('DELETE FROM cvs'));
+    const deleteCall = calls.find((c) => c[0].includes('DELETE FROM cvs'));
     expect(deleteCall).toBeDefined();
     expect(deleteCall![0]).toContain('WHERE id = $1 AND user_id = $2');
     expect(deleteCall![1]).toEqual(['cv1', 'u1']);
@@ -125,11 +141,22 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
 
   it('cvs parseCv filters by user_id and cv ownership', async () => {
     const service = await setupCvs();
-    db.query.mockResolvedValueOnce({ rows: [{ id: 'cv1', user_id: 'u1', parsed_text: 'text', structured_data: null }] });
+    db.query.mockResolvedValueOnce({
+      rows: [
+        {
+          id: 'cv1',
+          user_id: 'u1',
+          parsed_text: 'text',
+          structured_data: null,
+        },
+      ],
+    });
     db.query.mockResolvedValueOnce({ rows: [{}] });
     await service.parseCv('u1', 'cv1', 'rule').catch(() => {});
     const calls = db.query.mock.calls as [string, unknown[]][];
-    const findCall = calls.find(c => c[0].includes('FROM cvs WHERE id = $1 AND user_id = $2'));
+    const findCall = calls.find((c) =>
+      c[0].includes('FROM cvs WHERE id = $1 AND user_id = $2'),
+    );
     expect(findCall).toBeDefined();
     expect(findCall![1]).toEqual(['cv1', 'u1']);
   });
@@ -147,14 +174,20 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
     const service = await setupAdmin();
     const repo = (service as any).adminRepo;
     await service.listJobs({ user_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' });
-    expect(repo.listJobs).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' }));
+    expect(repo.listJobs).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+      }),
+    );
   });
 
   it('admin listJobs without user_id shows all users jobs (admin scope)', async () => {
     const service = await setupAdmin();
     const repo = (service as any).adminRepo;
     await service.listJobs({});
-    expect(repo.listJobs).toHaveBeenCalledWith(expect.objectContaining({ limit: 20, page: 1 }));
+    expect(repo.listJobs).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 20, page: 1 }),
+    );
   });
 
   it('admin getJob does not filter by user_id (admin scope)', async () => {
@@ -176,7 +209,10 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
   it('admin createCvTemplate only accessible to admin (admin scope)', async () => {
     const service = await setupAdmin();
     const repo = (service as any).adminRepo;
-    await service.createCvTemplate('a1', { name: 'Test', latex_source: '{{fullName}}' });
+    await service.createCvTemplate('a1', {
+      name: 'Test',
+      latex_source: '{{fullName}}',
+    });
     expect(repo.createCvTemplate).toHaveBeenCalled();
   });
 
@@ -220,9 +256,13 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
   it('user cannot access another user CV via update', async () => {
     const service = await setupCvs();
     db.query.mockResolvedValueOnce({ rows: [] });
-    await expect(service.update('u1', 'other-user-cv', { label: 'X' })).rejects.toThrow();
+    await expect(
+      service.update('u1', 'other-user-cv', { label: 'X' }),
+    ).rejects.toThrow();
     const calls = db.query.mock.calls as [string, unknown[]][];
-    const findCall = calls.find(c => c[0].includes('FROM cvs WHERE id = $1 AND user_id = $2'));
+    const findCall = calls.find((c) =>
+      c[0].includes('FROM cvs WHERE id = $1 AND user_id = $2'),
+    );
     expect(findCall).toBeDefined();
     expect(findCall![1]).toEqual(['other-user-cv', 'u1']);
   });
@@ -232,7 +272,9 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
     db.query.mockResolvedValueOnce({ rows: [] });
     await expect(service.remove('u1', 'other-user-cv')).rejects.toThrow();
     const calls = db.query.mock.calls as [string, unknown[]][];
-    const findCall = calls.find(c => c[0].includes('FROM cvs WHERE id = $1 AND user_id = $2'));
+    const findCall = calls.find((c) =>
+      c[0].includes('FROM cvs WHERE id = $1 AND user_id = $2'),
+    );
     expect(findCall).toBeDefined();
     expect(findCall![1]).toEqual(['other-user-cv', 'u1']);
   });
@@ -240,9 +282,13 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
   it('user cannot access another user CV via parseCv', async () => {
     const service = await setupCvs();
     db.query.mockResolvedValueOnce({ rows: [] });
-    await expect(service.parseCv('u1', 'other-user-cv', 'rule')).rejects.toThrow();
+    await expect(
+      service.parseCv('u1', 'other-user-cv', 'rule'),
+    ).rejects.toThrow();
     const calls = db.query.mock.calls as [string, unknown[]][];
-    const findCall = calls.find(c => c[0].includes('FROM cvs WHERE id = $1 AND user_id = $2'));
+    const findCall = calls.find((c) =>
+      c[0].includes('FROM cvs WHERE id = $1 AND user_id = $2'),
+    );
     expect(findCall).toBeDefined();
     expect(findCall![1]).toEqual(['other-user-cv', 'u1']);
   });

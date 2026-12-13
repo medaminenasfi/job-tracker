@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Copy, Trash2 } from 'lucide-react';
+import { Copy, Download, Trash2 } from 'lucide-react';
 import { apiJson } from '@/lib/api';
 import type { CoverLetter } from '@/lib/types';
 
@@ -49,9 +49,25 @@ export default function CoverLettersPage() {
         </p>
       )}
       {!lettersQuery.isLoading && letters.length === 0 && (
-        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-          No cover letters yet — create your first one.
-        </p>
+        <div className="rounded-lg border border-dashed border-border p-6 text-center">
+          <p className="text-sm text-muted-foreground">
+            No cover letters yet — draft one with AI or write it yourself.
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Link
+              href="/cover-letters/new?mode=ai"
+              className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:brightness-110"
+            >
+              Start with AI
+            </Link>
+            <Link
+              href="/cover-letters/new?mode=manual"
+              className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
+            >
+              Start manually
+            </Link>
+          </div>
+        </div>
       )}
 
       <ul className="space-y-2">
@@ -63,7 +79,7 @@ export default function CoverLettersPage() {
             <div className="min-w-0">
               <p className="truncate font-medium text-foreground">{l.title ?? 'Untitled'}</p>
               <p className="text-xs text-muted-foreground">
-                {l.template_id ? 'Template set' : 'No template'} · updated{' '}
+                {l.template_name ?? (l.template_id ? 'Template set' : 'No template')} · updated{' '}
                 {new Date(l.updated_at ?? l.generated_at).toLocaleDateString()}
               </p>
             </div>
@@ -85,6 +101,24 @@ export default function CoverLettersPage() {
               <Link href={`/cover-letters/${l.id}`} className="text-sm text-accent underline">
                 Open
               </Link>
+              {l.template_id && (l.body_text || l.content) ? (
+                <Link
+                  href={`/cover-letters/${l.id}?export=1`}
+                  aria-label="Download"
+                  title="Export and download PDF"
+                  className="p-1.5 text-muted-foreground hover:text-foreground"
+                >
+                  <Download className="h-4 w-4" aria-hidden />
+                </Link>
+              ) : (
+                <span
+                  aria-label="Download unavailable"
+                  title="Pick a template and write the body before downloading"
+                  className="p-1.5 text-muted-foreground/40"
+                >
+                  <Download className="h-4 w-4" aria-hidden />
+                </span>
+              )}
               <button
                 type="button"
                 aria-label="Duplicate"

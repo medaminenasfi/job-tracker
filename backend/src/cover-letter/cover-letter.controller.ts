@@ -1,8 +1,20 @@
-import { Controller, Post, Get, Patch, Delete, Param, Body, Req, UseGuards, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Req,
+  UseGuards,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { Throttle } from '@nestjs/throttler';
 import { CoverLetterService } from './cover-letter.service';
 import {
-  generateCoverLetterSchema,
   updateCoverLetterSchema,
   createCoverLetterSchema,
   generateOptionsSchema,
@@ -16,11 +28,18 @@ export class CoverLetterController {
   constructor(private readonly service: CoverLetterService) {}
 
   @UseGuards(AuthGuard('jwt'))
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post(':id/cover-letter')
-  async generate(@Param('id') jobId: string, @Req() req: any, @Body() body?: unknown) {
+  async generate(
+    @Param('id') jobId: string,
+    @Req() req: any,
+    @Body() body?: unknown,
+  ) {
     const parsed = generateOptionsSchema.safeParse(body ?? {});
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid input');
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid input',
+      );
     }
     return this.service.generate(jobId, req.user.id, parsed.data);
   }
@@ -42,20 +61,33 @@ export class CoverLetterController {
 
   @UseGuards(AuthGuard('jwt'))
   @Patch('cover-letters/:id')
-  async update(@Param('id') id: string, @Req() req: any, @Body() body: { content: string }) {
+  async update(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() body: { content: string },
+  ) {
     const parsed = updateCoverLetterSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid input');
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid input',
+      );
     }
     return this.service.update(id, req.user.id, parsed.data.content);
   }
 
   @UseGuards(AuthGuard('jwt'))
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('cover-letters/:id/regenerate')
-  async regenerate(@Param('id') id: string, @Req() req: any, @Body() body?: unknown) {
+  async regenerate(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() body?: unknown,
+  ) {
     const parsed = generateOptionsSchema.safeParse(body ?? {});
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid input');
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid input',
+      );
     }
     return this.service.regenerate(id, req.user.id, parsed.data);
   }
@@ -91,17 +123,25 @@ export class CoverLetterResourceController {
   async create(@Req() req: any, @Body() body: unknown) {
     const parsed = createCoverLetterSchema.safeParse(body ?? {});
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid input');
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid input',
+      );
     }
     return this.service.create(req.user.id, parsed.data);
   }
 
   @UseGuards(AuthGuard('jwt'))
   @Patch(':id/fields')
-  async updateFields(@Param('id') id: string, @Req() req: any, @Body() body: unknown) {
+  async updateFields(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() body: unknown,
+  ) {
     const parsed = updateFieldsSchema.safeParse(body ?? {});
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid input');
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid input',
+      );
     }
     return this.service.updateFields(id, req.user.id, parsed.data);
   }
@@ -114,10 +154,16 @@ export class CoverLetterResourceController {
 
   @UseGuards(AuthGuard('jwt'))
   @Post(':id/attach')
-  async attach(@Param('id') id: string, @Req() req: any, @Body() body: unknown) {
+  async attach(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() body: unknown,
+  ) {
     const parsed = attachSchema.safeParse(body ?? {});
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid input');
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid input',
+      );
     }
     return this.service.attachToJob(id, req.user.id, parsed.data.job_id);
   }
@@ -130,12 +176,24 @@ export class CoverLetterResourceController {
   }
 
   @UseGuards(AuthGuard('jwt'))
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post(':id/rewrite')
-  async rewrite(@Param('id') id: string, @Req() req: any, @Body() body: unknown) {
+  async rewrite(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() body: unknown,
+  ) {
     const parsed = rewriteSchema.safeParse(body ?? {});
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid input');
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid input',
+      );
     }
-    return this.service.rewriteBody(id, req.user.id, parsed.data.action, parsed.data.target_language);
+    return this.service.rewriteBody(
+      id,
+      req.user.id,
+      parsed.data.action,
+      parsed.data.target_language,
+    );
   }
 }

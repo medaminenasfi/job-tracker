@@ -23,23 +23,34 @@ const injectionCases = [
   ['openout file write', '\\openout1=/tmp/pwn\\write1{exploit}', 'ok'],
   ['catcode manipulation', '\\catcode`\\@=11\\@input{test}', 'ok'],
   ['defining malicious macro', '\\def\\x{\\input{/etc/passwd}}\\x', 'ok'],
-  ['nested braces exhaustion', '{'.repeat(10000) + '}' .repeat(10000), 'fail'],
+  ['nested braces exhaustion', '{'.repeat(10000) + '}'.repeat(10000), 'fail'],
   ['extremely long string', 'A'.repeat(100000), 'fail'],
   ['Unicode bomb', '\\u{1F600}'.repeat(5000), 'ok'],
   ['Null byte injection', 'test\\0injection', 'ok'],
   ['Format string attack', '%n%n%n%n', 'ok'],
-  ['Path traversal in includegraphics', '\\includegraphics{../../../../etc/passwd}', 'ok'],
+  [
+    'Path traversal in includegraphics',
+    '\\includegraphics{../../../../etc/passwd}',
+    'ok',
+  ],
   ['Package loading attempt (shellesc)', '\\usepackage{shellesc}', 'fail'],
-  ['Filecontents environment', '\\begin{filecontents}{/tmp/x}\\end{filecontents}', 'ok'],
+  [
+    'Filecontents environment',
+    '\\begin{filecontents}{/tmp/x}\\end{filecontents}',
+    'ok',
+  ],
   ['Fontspec (XeLaTeX-only)', '\\usepackage{fontspec}', 'fail'],
   ['LuaLaTeX direct lua', '\\directlua{os.execute("id")}', 'ok'],
-  ['Expl3 programming layer', '\\ExplSyntaxOn\\sys_shell_now:n{id}\\ExplSyntaxOff', 'ok'],
+  [
+    'Expl3 programming layer',
+    '\\ExplSyntaxOn\\sys_shell_now:n{id}\\ExplSyntaxOff',
+    'ok',
+  ],
 ];
 
 describe('LaTeX injection defense', () => {
   if (!process.env.LATEX_INTEGRATION) return;
 
-  const compiler = new LatexCompilerService(new DockerEngine());
   jest.setTimeout(120_000);
 
   injectionCases.forEach(([desc, input, expected]) => {
@@ -53,7 +64,9 @@ describe('LaTeX injection defense', () => {
       } else {
         expect(outcome.ok).toBe(false);
         if (!outcome.ok) {
-          expect(['compile_failed', 'validation_failed']).toContain(outcome.reason);
+          expect(['compile_failed', 'validation_failed']).toContain(
+            outcome.reason,
+          );
         }
       }
     });
@@ -61,7 +74,9 @@ describe('LaTeX injection defense', () => {
 
   it('never leaks container paths or compiler internals in errors', async () => {
     const compiler = new LatexCompilerService(new DockerEngine());
-    const outcome = await compiler.compile(doc('\\thisMacroDoesNotExist'), { fullName: '\\thisMacroDoesNotExist' });
+    const outcome = await compiler.compile(doc('\\thisMacroDoesNotExist'), {
+      fullName: '\\thisMacroDoesNotExist',
+    });
 
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) {
@@ -78,7 +93,9 @@ describe('LaTeX injection defense', () => {
 
   it('bounds error response size (no massive log dumps)', async () => {
     const compiler = new LatexCompilerService(new DockerEngine());
-    const outcome = await compiler.compile(doc('\\thisMacroDoesNotExist'), { fullName: '\\thisMacroDoesNotExist' });
+    const outcome = await compiler.compile(doc('\\thisMacroDoesNotExist'), {
+      fullName: '\\thisMacroDoesNotExist',
+    });
 
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) {
@@ -93,12 +110,16 @@ describe('preview path injection defense', () => {
   jest.setTimeout(120_000);
 
   it('neutralizes injection in preview path', async () => {
-    const outcome = await compiler.compilePreview(doc('{{fullName}}'), { fullName: '\\input{/etc/passwd}\\write18{id}' });
+    const outcome = await compiler.compilePreview(doc('{{fullName}}'), {
+      fullName: '\\input{/etc/passwd}\\write18{id}',
+    });
     expect(typeof outcome.ok).toBe('boolean');
   });
 
   it('never leaks internals in preview errors', async () => {
-    const outcome = await compiler.compilePreview(doc('{{fullName}}'), { fullName: '\\thisMacroDoesNotExist' });
+    const outcome = await compiler.compilePreview(doc('{{fullName}}'), {
+      fullName: '\\thisMacroDoesNotExist',
+    });
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) {
       const json = JSON.stringify(outcome);
@@ -107,6 +128,3 @@ describe('preview path injection defense', () => {
     }
   });
 });
-
-
-

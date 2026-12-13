@@ -106,8 +106,6 @@ export class DockerEngine {
    */
   async runSandbox(config: SandboxConfig): Promise<RunResult> {
     const outputPath = config.outputPath ?? '/job/output.pdf';
-    // The archive API returns a tar of the file; read it back by its base name.
-    const outputName = outputPath.slice(outputPath.lastIndexOf('/') + 1);
     // A custom entrypoint (preview: `sh -c "pdflatex … && pdftoppm …"`) replaces
     // the image's pdflatex entrypoint and carries its own arguments; the default
     // path keeps appending pdflatex flags to the image ENTRYPOINT.

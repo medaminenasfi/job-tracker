@@ -311,7 +311,9 @@ export class AdminService {
         parsed.error.issues[0]?.message ?? 'Invalid query',
       );
     }
-    return this.adminRepo.listCoverLetterTemplates(parsed.data.include_inactive);
+    return this.adminRepo.listCoverLetterTemplates(
+      parsed.data.include_inactive,
+    );
   }
 
   async getCvTemplate(id: string) {
@@ -327,7 +329,17 @@ export class AdminService {
         parsed.error.issues[0]?.message ?? 'Invalid input',
       );
     }
-    this.assertValidLatex(parsed.data.latex_source, parsed.data.template_type ?? 'cv');
+    this.assertValidLatex(
+      parsed.data.latex_source,
+      parsed.data.template_type ?? 'cv',
+    );
+    if (parsed.data.is_active && parsed.data.template_type === 'cover_letter') {
+      await this.assertActivatable(
+        adminId,
+        parsed.data.name,
+        parsed.data.latex_source,
+      );
+    }
     const created = await this.adminRepo.createCvTemplate(parsed.data, adminId);
     await this.adminRepo.writeAuditLog(
       adminId,
@@ -349,7 +361,9 @@ export class AdminService {
     }
     // Reject empty patches (no fields to update)
     if (Object.keys(parsed.data).length === 0) {
-      throw new BadRequestException('Patch must contain at least one field to update');
+      throw new BadRequestException(
+        'Patch must contain at least one field to update',
+      );
     }
     if (parsed.data.latex_source !== undefined) {
       this.assertValidLatex(
@@ -362,6 +376,30 @@ export class AdminService {
       ...parsed.data,
       template_type: parsed.data.template_type ?? existing.template_type,
     };
+    // MVP4 Phase 4 activation checklist: a cover-letter template only goes (or
+    // stays) live with a real name and a source that actually compiles.
+    const current = existing as {
+      is_active: boolean;
+      name: string;
+      latex_source: string;
+    };
+    const willBeActive = parsed.data.is_active ?? current.is_active;
+    const activating = parsed.data.is_active === true && !current.is_active;
+    const changedWhileActive =
+      willBeActive &&
+      (parsed.data.latex_source !== undefined ||
+        parsed.data.name !== undefined);
+    if (
+      updateData.template_type === 'cover_letter' &&
+      willBeActive &&
+      (activating || changedWhileActive)
+    ) {
+      await this.assertActivatable(
+        adminId,
+        parsed.data.name ?? current.name,
+        parsed.data.latex_source ?? current.latex_source,
+      );
+    }
     const updated = await this.adminRepo.updateCvTemplate(id, updateData);
     await this.adminRepo.writeAuditLog(
       adminId,
@@ -468,6 +506,47 @@ export class AdminService {
       ...(typeof line === 'number' ? { line } : {}),
       message: typeof message === 'string' ? message : 'Compile failed.',
     };
+  }
+
+  /**
+   * Activation checklist for cover-letter templates: a real (non-placeholder)
+   * name, only allowed placeholders/packages, and a successful sandbox compile.
+   * The admin gets the specific first LaTeX error; nothing is activated on fail.
+   */
+  private async assertActivatable(
+    adminId: string,
+    name: string,
+    source: string,
+  ): Promise<void> {
+    const trimmed = (name ?? '').trim();
+    if (
+      trimmed.length < 3 ||
+      /^(untitled|new template|template|test|name|placeholder)( \d+)?$/i.test(
+        trimmed,
+      )
+    ) {
+      throw new BadRequestException(
+        'Activation blocked: give the template a real name first',
+      );
+    }
+    this.assertValidLatex(source, 'cover_letter');
+    try {
+      await this.previews.renderAdminPreview(
+        `${adminId}:activate`,
+        source,
+        'cover_letter',
+      );
+    } catch (err) {
+      const latexError = this.latexFailureFrom(err);
+      const detail = latexError
+        ? `line ${latexError.line ?? '?'}: ${latexError.message}`
+        : err instanceof HttpException
+          ? err.message
+          : 'compile failed';
+      throw new BadRequestException(
+        `Activation blocked: template must compile successfully (${detail})`,
+      );
+    }
   }
 
   private assertValidLatex(

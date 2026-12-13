@@ -20,7 +20,9 @@ export class JobMatchService {
     } | null,
   ): Promise<JobMatchResult> {
     // Prefer CV skills/experience over profile when available
-    const effectiveSkills = cvData?.skills?.length ? cvData.skills : profile.skills ?? [];
+    const effectiveSkills = cvData?.skills?.length
+      ? cvData.skills
+      : (profile.skills ?? []);
     const cvExperience = cvData?.experience ?? [];
     const cvEducation = cvData?.education ?? [];
 

@@ -102,7 +102,10 @@ export class JobsService {
     if (followUpAt !== null && typeof followUpAt !== 'string') {
       throw new BadRequestException('followUpAt must be an ISO date or null');
     }
-    if (typeof followUpAt === 'string' && Number.isNaN(Date.parse(followUpAt))) {
+    if (
+      typeof followUpAt === 'string' &&
+      Number.isNaN(Date.parse(followUpAt))
+    ) {
       throw new BadRequestException('Invalid followUpAt date');
     }
     const result = await this.db.query(
@@ -176,7 +179,8 @@ export class JobsService {
         [job.cv_id, userId],
       );
       if (cvRes.rows[0]?.structured_data) {
-        cvStructuredData = cvRes.rows[0].structured_data as typeof cvStructuredData;
+        cvStructuredData = cvRes.rows[0]
+          .structured_data as typeof cvStructuredData;
       }
     }
 

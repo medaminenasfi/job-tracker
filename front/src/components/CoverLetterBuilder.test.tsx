@@ -116,4 +116,29 @@ describe('CoverLetterBuilder', () => {
     renderBuilder();
     expect(await screen.findByText(/Failed to load this cover letter/)).toBeTruthy();
   });
+  it('auto-starts the PDF export when opened with ?export=1', async () => {
+    window.history.pushState({}, '', '/cover-letters/cl1?export=1');
+    renderBuilder();
+    await waitFor(() =>
+      expect(apiJsonMock).toHaveBeenCalledWith(
+        '/api/cvs/build/cover-letter',
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    );
+    window.history.pushState({}, '', '/');
+  });
+
+  it('does not auto-export without a template', async () => {
+    window.history.pushState({}, '', '/cover-letters/cl1?export=1');
+    apiJsonMock.mockImplementation((path: string) => {
+      if (path === '/api/jobs/cover-letters/cl1')
+        return Promise.resolve({ ...letter, template_id: null });
+      if (path === '/api/cv-templates/cover-letters') return Promise.resolve([]);
+      return Promise.resolve([]);
+    });
+    renderBuilder();
+    await screen.findByLabelText('Title');
+    expect(apiJsonMock).not.toHaveBeenCalledWith('/api/cvs/build/cover-letter', expect.anything());
+    window.history.pushState({}, '', '/');
+  });
 });

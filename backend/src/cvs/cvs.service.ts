@@ -16,10 +16,7 @@ import { CvAiParserService } from './cv-ai-parser';
 import { CvRuleParserService } from './cv-rule-parser';
 import { cvUploadLabelSchema, updateCvSchema } from './cvs.schemas';
 import { CvStructuredData } from './cv-schemas';
-import {
-  extractPdfText,
-  PdfTextToolMissingError,
-} from './pdf-text';
+import { extractPdfText, PdfTextToolMissingError } from './pdf-text';
 import { stripControlChars } from '../common/text-sanitize';
 // storage directory for generated CV PDFs (mirrors LatexBuildService.storageDir)
 const generatedCvDir = () => join(resolve(), 'storage', 'latex');
@@ -261,7 +258,14 @@ export class CvsService {
     // structured_data, and re-running the parser over that text cannot repair it.
     const ruleText = await this.refreshExtractedText(cv);
     const ruleResult = this.ruleParser.parse(ruleText);
-    return this.storeParse(cvId, userId, ruleResult.data, 'rule_based', ruleResult.status, ruleText);
+    return this.storeParse(
+      cvId,
+      userId,
+      ruleResult.data,
+      'rule_based',
+      ruleResult.status,
+      ruleText,
+    );
   }
 
   /**
@@ -273,7 +277,9 @@ export class CvsService {
   private async refreshExtractedText(cv: CvRow): Promise<string> {
     for (const kind of ['pdf', 'docx'] as const) {
       try {
-        const buffer = await readFile(join(this.uploadsDir, `${cv.id}.${kind}`));
+        const buffer = await readFile(
+          join(this.uploadsDir, `${cv.id}.${kind}`),
+        );
         return await this.extractText(kind, buffer);
       } catch (error) {
         if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error;

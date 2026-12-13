@@ -69,7 +69,7 @@ describe('AdminService', () => {
       createCvTemplate: jest.fn(),
       updateCvTemplate: jest.fn(),
       deleteCvTemplate: jest.fn().mockResolvedValue(undefined),
-    countGeneratedCvsForTemplate: jest.fn().mockResolvedValue(0),
+      countGeneratedCvsForTemplate: jest.fn().mockResolvedValue(0),
     };
     auth = {
       verifyCredentials: jest.fn(),
@@ -413,6 +413,82 @@ describe('AdminService', () => {
     });
   });
 
+  describe('cover-letter template activation checklist (MVP4 Phase 4)', () => {
+    const CL =
+      '\\documentclass{letter}\\begin{document}{{fullName}} {{bodyText}}\\end{document}';
+
+    it('activates a named template once it compiles', async () => {
+      repo.createCvTemplate.mockResolvedValue({ id: 't1', name: 'Formal' });
+      await service.createCvTemplate('a1', {
+        name: 'Formal',
+        latex_source: CL,
+        template_type: 'cover_letter',
+        is_active: true,
+      });
+      expect(previews.renderAdminPreview).toHaveBeenCalledWith(
+        'a1:activate',
+        CL,
+        'cover_letter',
+      );
+      expect(repo.createCvTemplate).toHaveBeenCalled();
+    });
+
+    it('blocks activation with a placeholder name', async () => {
+      await expect(
+        service.createCvTemplate('a1', {
+          name: 'Untitled',
+          latex_source: CL,
+          template_type: 'cover_letter',
+          is_active: true,
+        }),
+      ).rejects.toThrow(/real name/);
+      expect(repo.createCvTemplate).not.toHaveBeenCalled();
+    });
+
+    it('blocks activation when the template does not compile, showing the error', async () => {
+      previews.renderAdminPreview.mockRejectedValueOnce(
+        new BadRequestException({
+          message: 'LaTeX compile failed',
+          latexError: { line: 4, message: 'Undefined control sequence' },
+        }),
+      );
+      await expect(
+        service.createCvTemplate('a1', {
+          name: 'Formal',
+          latex_source: CL,
+          template_type: 'cover_letter',
+          is_active: true,
+        }),
+      ).rejects.toThrow(/line 4: Undefined control sequence/);
+      expect(repo.createCvTemplate).not.toHaveBeenCalled();
+    });
+
+    it('lets an inactive draft be saved without compiling', async () => {
+      repo.createCvTemplate.mockResolvedValue({ id: 't1' });
+      await service.createCvTemplate('a1', {
+        name: 'Draft',
+        latex_source: CL,
+        template_type: 'cover_letter',
+        is_active: false,
+      });
+      expect(previews.renderAdminPreview).not.toHaveBeenCalled();
+    });
+
+    it('re-checks when an inactive template is switched on', async () => {
+      repo.getCvTemplate.mockResolvedValue({
+        id: 't1',
+        name: 'Untitled',
+        latex_source: CL,
+        is_active: false,
+        template_type: 'cover_letter',
+      });
+      await expect(
+        service.updateCvTemplate('a1', 't1', { is_active: true }),
+      ).rejects.toThrow(/real name/);
+      expect(repo.updateCvTemplate).not.toHaveBeenCalled();
+    });
+  });
+
   describe('CV templates', () => {
     it('creates a template, audits it and returns the stored row', async () => {
       repo.createCvTemplate.mockResolvedValue({ id: 't1', name: 'Classic' });
@@ -497,7 +573,10 @@ describe('AdminService', () => {
     });
 
     it('rejects invalid latex on update for existing template', async () => {
-      repo.getCvTemplate.mockResolvedValue({ id: 't1', latex_source: '{{fullName}}' });
+      repo.getCvTemplate.mockResolvedValue({
+        id: 't1',
+        latex_source: '{{fullName}}',
+      });
       await expect(
         service.updateCvTemplate('a1', 't1', {
           latex_source: '\\write18{id}',
@@ -542,7 +621,9 @@ describe('AdminService', () => {
 
     it('keeps the merged source but reports a null image when the sandbox is down', async () => {
       previews.renderAdminPreview.mockRejectedValue(
-        new ServiceUnavailableException('Live preview is unavailable right now.'),
+        new ServiceUnavailableException(
+          'Live preview is unavailable right now.',
+        ),
       );
       const result = await service.previewCvTemplate('a1', {
         latex_source: 'Name: {{fullName}}',
@@ -577,7 +658,9 @@ describe('AdminService', () => {
 
     it('reports no line for failures that are not about the source', async () => {
       previews.renderAdminPreview.mockRejectedValue(
-        new ServiceUnavailableException('Live preview is unavailable right now.'),
+        new ServiceUnavailableException(
+          'Live preview is unavailable right now.',
+        ),
       );
       const result = await service.previewCvTemplate('a1', {
         latex_source: 'Name: {{fullName}}',
@@ -631,9 +714,9 @@ describe('AdminService', () => {
     it('refuses to delete a template that produced generated CVs', async () => {
       repo.getCvTemplate.mockResolvedValue({ id: 't1' });
       repo.countGeneratedCvsForTemplate.mockResolvedValue(2);
-      await expect(
-        service.deleteCvTemplate('a1', 't1'),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.deleteCvTemplate('a1', 't1')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
       expect(repo.deleteCvTemplate).not.toHaveBeenCalled();
     });
 

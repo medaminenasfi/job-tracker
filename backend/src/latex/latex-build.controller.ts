@@ -16,10 +16,6 @@ import { Response } from 'express';
 import { LatexBuildService } from './latex-build.service';
 import { LatexPreviewService, previewDataUrl } from './latex-preview.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import {
-  buildCoverLetterSchema,
-  BuildCoverLetterInput,
-} from './latex-build.schemas';
 
 @UseGuards(JwtAuthGuard)
 @Controller('cvs/build')
@@ -83,7 +79,10 @@ export class LatexBuildController {
 
   @Post('cover-letter')
   @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
-  async buildCoverLetter(@Request() req: { user: { id: string } }, @Body() body: unknown) {
+  async buildCoverLetter(
+    @Request() req: { user: { id: string } },
+    @Body() body: unknown,
+  ) {
     return this.builds.buildCoverLetter(req.user.id, body);
   }
 
@@ -101,7 +100,10 @@ export class LatexBuildController {
   }
 
   @Get('cover-letter/:id')
-  async findCoverLetter(@Request() req: { user: { id: string } }, @Param('id') id: string) {
+  async findCoverLetter(
+    @Request() req: { user: { id: string } },
+    @Param('id') id: string,
+  ) {
     return this.builds.findCoverLetter(req.user.id, id);
   }
 
@@ -118,12 +120,18 @@ export class LatexBuildController {
       return;
     }
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="cover-letter-${id}.pdf"`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="cover-letter-${id}.pdf"`,
+    );
     createReadStream(filePath).pipe(res);
   }
 
   @Delete('cover-letter/:id')
-  removeCoverLetter(@Request() req: { user: { id: string } }, @Param('id') id: string) {
+  removeCoverLetter(
+    @Request() req: { user: { id: string } },
+    @Param('id') id: string,
+  ) {
     return this.builds.removeCoverLetter(req.user.id, id);
   }
 }

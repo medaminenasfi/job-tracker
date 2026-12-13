@@ -202,12 +202,12 @@ describe('validateTemplateSource', () => {
   });
 
   it('rejects {{bodyText}} inside itemize/enumerate/description (clear error)', () => {
-    const source =
-      '\\begin{itemize}\n\\item {{bodyText}}\n\\end{itemize}';
+    const source = '\\begin{itemize}\n\\item {{bodyText}}\n\\end{itemize}';
     expect(() => validateTemplateSource(source, 'cover_letter')).toThrow(
       /bodyText.*itemize/,
     );
-    const desc = '\\begin{description}\n\\item[A] {{bodyText}}\n\\end{description}';
+    const desc =
+      '\\begin{description}\n\\item[A] {{bodyText}}\n\\end{description}';
     expect(() => validateTemplateSource(desc, 'cover_letter')).toThrow(
       /bodyText/,
     );

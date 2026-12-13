@@ -131,7 +131,9 @@ describe('JobsService cover_letter_id ownership (MVP4 Phase 3)', () => {
   });
 
   it('accepts and forwards an owned cover_letter_id', async () => {
-    const db = { query: jest.fn().mockResolvedValue({ rows: [{ '?column?': 1 }] }) };
+    const db = {
+      query: jest.fn().mockResolvedValue({ rows: [{ '?column?': 1 }] }),
+    };
     const repo = { update: jest.fn().mockResolvedValue({ id: 'job-1' }) };
     const service = new JobsService(
       repo as unknown as JobsRepository,

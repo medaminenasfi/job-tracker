@@ -1,7 +1,11 @@
 // Cover letter generation service (MVP4 Phase 1).
 // Generates an editable, job-specific draft using job data + user profile + optional CV.
 
-import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { AiService } from '../ai/ai.service';
 import { DbService } from '../db/db.service';
 import { CoverLetter, CoverLetterSource } from './cover-letter.types';
@@ -81,7 +85,11 @@ export class CoverLetterService {
   }
 
   // Update (edit) a cover letter
-  async update(id: string, userId: string, content: string): Promise<CoverLetter> {
+  async update(
+    id: string,
+    userId: string,
+    content: string,
+  ): Promise<CoverLetter> {
     const existing = await this.getById(id, userId);
     if (!existing) throw new NotFoundException('Cover letter not found');
 
@@ -157,7 +165,8 @@ export class CoverLetterService {
   // List every cover letter the user owns (standalone + job-attached).
   async list(userId: string): Promise<CoverLetter[]> {
     const result = await this.db.query(
-      `SELECT ${COVER_LETTER_COLUMNS}
+      `SELECT ${COVER_LETTER_COLUMNS},
+              (SELECT t.name FROM cv_templates t WHERE t.id = cover_letters.template_id) AS template_name
        FROM cover_letters WHERE user_id = $1 ORDER BY updated_at DESC`,
       [userId],
     );
@@ -180,7 +189,8 @@ export class CoverLetterService {
         `SELECT 1 FROM cv_templates WHERE id = $1 AND template_type = 'cover_letter'`,
         [data.template_id],
       );
-      if (!t.rows[0]) throw new BadRequestException('Unknown cover-letter template');
+      if (!t.rows[0])
+        throw new BadRequestException('Unknown cover-letter template');
     }
     const result = await this.db.query(
       `INSERT INTO cover_letters (user_id, title, source, template_id, fields, body_text, content, edited)
@@ -222,7 +232,11 @@ export class CoverLetterService {
 
   // Attach a letter to a job (must own both; the letter is detached first by
   // allowing job_id to be overwritten — one letter, one job).
-  async attachToJob(id: string, userId: string, jobId: string): Promise<CoverLetter> {
+  async attachToJob(
+    id: string,
+    userId: string,
+    jobId: string,
+  ): Promise<CoverLetter> {
     const existing = await this.getById(id, userId);
     if (!existing) throw new NotFoundException('Cover letter not found');
     await this.assertJobOwnership(jobId, userId);
@@ -245,7 +259,9 @@ export class CoverLetterService {
     const existing = await this.getById(id, userId);
     if (!existing) throw new NotFoundException('Cover letter not found');
     if (!existing.body_text?.trim()) {
-      throw new BadRequestException('This cover letter has no body text to rewrite');
+      throw new BadRequestException(
+        'This cover letter has no body text to rewrite',
+      );
     }
     const instruction =
       action === 'shorter'
@@ -270,7 +286,11 @@ export class CoverLetterService {
   async updateFields(
     id: string,
     userId: string,
-    data: { fields?: Record<string, string>; body_text?: string; title?: string },
+    data: {
+      fields?: Record<string, string>;
+      body_text?: string;
+      title?: string;
+    },
   ): Promise<CoverLetter> {
     const existing = await this.getById(id, userId);
     if (!existing) throw new NotFoundException('Cover letter not found');
@@ -318,7 +338,10 @@ export class CoverLetterService {
   }
 
   public async assertJobOwnership(jobId: string, userId: string) {
-    const result = await this.db.query('SELECT 1 FROM jobs WHERE id = $1 AND user_id = $2', [jobId, userId]);
+    const result = await this.db.query(
+      'SELECT 1 FROM jobs WHERE id = $1 AND user_id = $2',
+      [jobId, userId],
+    );
     if (!result.rows[0]) throw new NotFoundException('Job not found');
   }
 
@@ -331,7 +354,8 @@ export class CoverLetterService {
     userId: string,
   ): Promise<void> {
     if (letter.user_id) {
-      if (letter.user_id !== userId) throw new NotFoundException('Cover letter not found');
+      if (letter.user_id !== userId)
+        throw new NotFoundException('Cover letter not found');
       return;
     }
     if (!letter.job_id) throw new NotFoundException('Cover letter not found');
@@ -350,7 +374,10 @@ export class CoverLetterService {
     return result.rows[0] || { headline: null, bio: null, skills: [] };
   }
 
-  private async getCvText(jobId: string, userId: string): Promise<string | null> {
+  private async getCvText(
+    jobId: string,
+    userId: string,
+  ): Promise<string | null> {
     const jobResult = await this.db.query(
       `SELECT cv_id FROM jobs WHERE id = $1 AND user_id = $2`,
       [jobId, userId],
@@ -368,12 +395,22 @@ export class CoverLetterService {
   private buildPrompt(
     job: { title: string; company: string; description: string | null },
     cvText: string | null,
-    profile: { headline: string | null; bio: string | null; skills: string[] | null },
+    profile: {
+      headline: string | null;
+      bio: string | null;
+      skills: string[] | null;
+    },
     options: GenerateOptions = {},
   ): string {
-    const skills = Array.isArray(profile?.skills) ? profile.skills.join(', ') : '';
-    const toneLine = options.tone ? `Tone: ${options.tone}.\n` : 'Tone: Professional, confident, specific.\n';
-    const langLine = options.language ? `Write the letter in ${options.language}.\n` : '';
+    const skills = Array.isArray(profile?.skills)
+      ? profile.skills.join(', ')
+      : '';
+    const toneLine = options.tone
+      ? `Tone: ${options.tone}.\n`
+      : 'Tone: Professional, confident, specific.\n';
+    const langLine = options.language
+      ? `Write the letter in ${options.language}.\n`
+      : '';
     return `
 You are an expert career coach writing a tailored cover letter.
 Job: ${job.title} at ${job.company}
@@ -412,7 +449,10 @@ Length: 250-400 words. Plain text only, no markdown.
   }
 
   private async getUserIdFromJob(jobId: string): Promise<string> {
-    const result = await this.db.query('SELECT user_id FROM jobs WHERE id = $1', [jobId]);
+    const result = await this.db.query(
+      'SELECT user_id FROM jobs WHERE id = $1',
+      [jobId],
+    );
     return result.rows[0]?.user_id;
   }
 }

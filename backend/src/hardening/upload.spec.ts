@@ -7,9 +7,16 @@ import { AiService } from '../ai/ai.service';
 import { CvAiParserService } from '../cvs/cv-ai-parser';
 import { CvRuleParserService } from '../cvs/cv-rule-parser';
 import { BadRequestException } from '@nestjs/common';
-import * as pdfParse from 'pdf-parse';
 
-jest.mock('pdf-parse', () => jest.fn().mockResolvedValue({ text: 'extracted text' }));
+jest.mock('pdf-parse', () =>
+  jest.fn().mockResolvedValue({ text: 'extracted text' }),
+);
+// The service extracts PDF text via ./pdf-text (external tool); stub it so the
+// test exercises upload validation, not the host's PDF tooling.
+jest.mock('../cvs/pdf-text', () => ({
+  ...jest.requireActual<typeof import('../cvs/pdf-text')>('../cvs/pdf-text'),
+  extractPdfText: jest.fn().mockResolvedValue('extracted text'),
+}));
 
 // Helper to create a proper rule parser mock
 function makeRuleParserMock() {
@@ -31,8 +38,6 @@ function makeRuleParserMock() {
 }
 
 describe('CV upload hardening (Phase 8)', () => {
-  let db: { query: jest.Mock };
-
   beforeEach(() => {
     jest.resetModules();
   });
@@ -44,9 +49,14 @@ describe('CV upload hardening (Phase 8)', () => {
         { provide: DbService, useValue: db },
         { provide: CvAiParserService, useValue: { parse: jest.fn() } },
         { provide: CvRuleParserService, useValue: makeRuleParserMock() },
-        { provide: AiService, useValue: { enforceMonthlyCap: jest.fn(), recordCall: jest.fn() } },
+        {
+          provide: AiService,
+          useValue: { enforceMonthlyCap: jest.fn(), recordCall: jest.fn() },
+        },
       ],
-    }).compile().then(m => m.get(CvsService));
+    })
+      .compile()
+      .then((m) => m.get(CvsService));
   }
 
   // --- Real MIME type validation ---
@@ -62,7 +72,9 @@ describe('CV upload hardening (Phase 8)', () => {
       mimetype: 'application/pdf',
     } as any;
 
-    await expect(service.upload('u1', file, 'Test')).rejects.toThrow(BadRequestException);
+    await expect(service.upload('u1', file, 'Test')).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('rejects fake DOCX (not a valid ZIP)', async () => {
@@ -73,10 +85,13 @@ describe('CV upload hardening (Phase 8)', () => {
     const file = {
       buffer: fakeDocx,
       size: fakeDocx.length,
-      mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      mimetype:
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     } as any;
 
-    await expect(service.upload('u1', file, 'Test')).rejects.toThrow(BadRequestException);
+    await expect(service.upload('u1', file, 'Test')).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('accepts real PDF magic bytes', async () => {
@@ -90,7 +105,23 @@ describe('CV upload hardening (Phase 8)', () => {
       mimetype: 'application/pdf',
     } as any;
 
-    db.query.mockResolvedValueOnce({ rows: [{ id: 'cv1', user_id: 'u1', label: 'Test', source: 'uploaded', file_url: '/api/cvs/cv1/file', is_default: false, created_at: new Date().toISOString(), structured_data: {}, parse_method: 'rule_based', parse_status: 'parsed', parsed_at: new Date().toISOString() }] });
+    db.query.mockResolvedValueOnce({
+      rows: [
+        {
+          id: 'cv1',
+          user_id: 'u1',
+          label: 'Test',
+          source: 'uploaded',
+          file_url: '/api/cvs/cv1/file',
+          is_default: false,
+          created_at: new Date().toISOString(),
+          structured_data: {},
+          parse_method: 'rule_based',
+          parse_status: 'parsed',
+          parsed_at: new Date().toISOString(),
+        },
+      ],
+    });
 
     await expect(service.upload('u1', file, 'Test')).resolves.toBeDefined();
   });
@@ -106,7 +137,7 @@ describe('CV upload hardening (Phase 8)', () => {
     largeFile[1] = 0x50;
     largeFile[2] = 0x44;
     largeFile[3] = 0x46;
-    largeFile[4] = 0x2D;
+    largeFile[4] = 0x2d;
 
     const file = {
       buffer: largeFile,
@@ -114,7 +145,9 @@ describe('CV upload hardening (Phase 8)', () => {
       mimetype: 'application/pdf',
     } as any;
 
-    await expect(service.upload('u1', file, 'Test')).rejects.toThrow(BadRequestException);
+    await expect(service.upload('u1', file, 'Test')).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('accepts file at exactly max size (5MB)', async () => {
@@ -126,7 +159,7 @@ describe('CV upload hardening (Phase 8)', () => {
     exactFile[1] = 0x50;
     exactFile[2] = 0x44;
     exactFile[3] = 0x46;
-    exactFile[4] = 0x2D;
+    exactFile[4] = 0x2d;
 
     const file = {
       buffer: exactFile,
@@ -134,7 +167,23 @@ describe('CV upload hardening (Phase 8)', () => {
       mimetype: 'application/pdf',
     } as any;
 
-    db.query.mockResolvedValueOnce({ rows: [{ id: 'cv1', user_id: 'u1', label: 'Test', source: 'uploaded', file_url: '/api/cvs/cv1/file', is_default: false, created_at: new Date().toISOString(), structured_data: {}, parse_method: 'rule_based', parse_status: 'parsed', parsed_at: new Date().toISOString() }] });
+    db.query.mockResolvedValueOnce({
+      rows: [
+        {
+          id: 'cv1',
+          user_id: 'u1',
+          label: 'Test',
+          source: 'uploaded',
+          file_url: '/api/cvs/cv1/file',
+          is_default: false,
+          created_at: new Date().toISOString(),
+          structured_data: {},
+          parse_method: 'rule_based',
+          parse_status: 'parsed',
+          parsed_at: new Date().toISOString(),
+        },
+      ],
+    });
 
     await expect(service.upload('u1', file, 'Test')).resolves.toBeDefined();
   });
@@ -143,17 +192,29 @@ describe('CV upload hardening (Phase 8)', () => {
     const db = { query: jest.fn().mockResolvedValue({ rows: [] }) };
     const service = await makeService(db);
 
-    const file = { buffer: null, size: 100, mimetype: 'application/pdf' } as any;
+    const file = {
+      buffer: null,
+      size: 100,
+      mimetype: 'application/pdf',
+    } as any;
 
-    await expect(service.upload('u1', file, 'Test')).rejects.toThrow(BadRequestException);
+    await expect(service.upload('u1', file, 'Test')).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('rejects empty file (0 bytes)', async () => {
     const db = { query: jest.fn().mockResolvedValue({ rows: [] }) };
     const service = await makeService(db);
 
-    const file = { buffer: Buffer.alloc(0), size: 0, mimetype: 'application/pdf' } as any;
+    const file = {
+      buffer: Buffer.alloc(0),
+      size: 0,
+      mimetype: 'application/pdf',
+    } as any;
 
-    await expect(service.upload('u1', file, 'Test')).rejects.toThrow(BadRequestException);
+    await expect(service.upload('u1', file, 'Test')).rejects.toThrow(
+      BadRequestException,
+    );
   });
 });

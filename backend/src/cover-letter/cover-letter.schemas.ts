@@ -33,8 +33,14 @@ export const rewriteSchema = z.object({
 });
 
 export const updateCoverLetterSchema = z.object({
-  content: z.string().trim().min(1, 'Content is required').max(50000, 'Content too long'),
+  content: z
+    .string()
+    .trim()
+    .min(1, 'Content is required')
+    .max(50000, 'Content too long'),
 });
 
-export type GenerateCoverLetterInput = z.infer<typeof generateCoverLetterSchema>;
+export type GenerateCoverLetterInput = z.infer<
+  typeof generateCoverLetterSchema
+>;
 export type UpdateCoverLetterInput = z.infer<typeof updateCoverLetterSchema>;

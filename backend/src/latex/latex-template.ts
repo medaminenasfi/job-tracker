@@ -45,10 +45,7 @@ export const COVER_LETTER_PLACEHOLDERS = [
   'bodyText',
 ] as const;
 
-export type CoverLetterPlaceholder =
-  (typeof COVER_LETTER_PLACEHOLDERS)[number];
-
-const PLACEHOLDER_SET = new Set<string>(CV_TEMPLATE_PLACEHOLDERS);
+export type CoverLetterPlaceholder = (typeof COVER_LETTER_PLACEHOLDERS)[number];
 
 // TeX primitives that read/write files, read from the terminal, or escape to the
 // shell. The template source is the whole document (it supplies its own

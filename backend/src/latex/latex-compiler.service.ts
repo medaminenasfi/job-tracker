@@ -4,10 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { DockerEngine } from './docker-engine';
-import {
-  summarizeLatexFailure,
-  type LatexFailure,
-} from './latex-log';
+import { summarizeLatexFailure, type LatexFailure } from './latex-log';
 import { mergeTemplate, type CvTemplatePlaceholder } from './latex-template';
 
 export type BuildStatus = 'queued' | 'compiling' | 'ready' | 'failed';
@@ -57,10 +54,6 @@ const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 // given. Read back on failure so the error can carry a line number.
 const PREVIEW_LOG_PATH = '/job/output.log';
 const BUILD_LOG_PATH = '/job/output.log';
-
-// Hard cap on what we will parse out of a log: a runaway document can emit a
-// lot of text and none of it is worth a regex over.
-const MAX_LOG_BYTES = 256 * 1024;
 
 @Injectable()
 export class LatexCompilerService {
@@ -121,7 +114,11 @@ export class LatexCompilerService {
         const failure = summarizeLatexFailure(result.diagnostics);
         // The reason stays coarse; the whitelisted detail rides alongside it so a
         // bad template can be located without leaking the log.
-        return { ok: false, reason: 'compile_failed', ...(failure && { failure }) };
+        return {
+          ok: false,
+          reason: 'compile_failed',
+          ...(failure && { failure }),
+        };
       }
 
       const pdf = result.output;
@@ -174,7 +171,11 @@ export class LatexCompilerService {
       if (result.exitCode !== 0) {
         this.logger.warn(`preview pdflatex/pdftoppm exited ${result.exitCode}`);
         const failure = summarizeLatexFailure(result.diagnostics);
-        return { ok: false, reason: 'compile_failed', ...(failure && { failure }) };
+        return {
+          ok: false,
+          reason: 'compile_failed',
+          ...(failure && { failure }),
+        };
       }
 
       const png = result.output;

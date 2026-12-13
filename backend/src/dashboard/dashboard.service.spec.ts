@@ -22,7 +22,9 @@ describe('DashboardService', () => {
       .mockResolvedValueOnce({ rows: opts.status ?? [] })
       .mockResolvedValueOnce({ rows: [opts.activity ?? { week: 0, month: 0 }] })
       .mockResolvedValueOnce({
-        rows: [opts.flags ?? { extension: false, applied: false, profile: false }],
+        rows: [
+          opts.flags ?? { extension: false, applied: false, profile: false },
+        ],
       })
       .mockResolvedValueOnce({ rows: opts.recent ?? [] })
       .mockResolvedValueOnce({ rows: opts.spark ?? [] });

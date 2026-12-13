@@ -96,13 +96,17 @@ describe('CoverLetterService', () => {
         .mockResolvedValueOnce({
           rows: [{ id: 'j1', title: 'T', company: 'C', description: null }],
         }) // getJobOrThrow
-        .mockResolvedValueOnce({ rows: [{ headline: null, bio: null, skills: [] }] }) // getProfile
+        .mockResolvedValueOnce({
+          rows: [{ headline: null, bio: null, skills: [] }],
+        }) // getProfile
         .mockResolvedValueOnce({ rows: [] }); // getCvText (job lookup, no cv)
     });
 
     it('rebinds the id in WHERE and enforces the shared AI cap', async () => {
       db.query.mockResolvedValueOnce({
-        rows: [{ id: 'cl1', job_id: 'j1', content: 'draft text', edited: false }],
+        rows: [
+          { id: 'cl1', job_id: 'j1', content: 'draft text', edited: false },
+        ],
       });
 
       const result = await service.regenerate('cl1', 'u1');
@@ -129,9 +133,13 @@ describe('CoverLetterService', () => {
         .mockResolvedValueOnce({
           rows: [{ id: 'j1', title: 'T', company: 'C', description: null }],
         }) // getJobOrThrow
-        .mockResolvedValueOnce({ rows: [{ headline: null, bio: null, skills: [] }] }) // getProfile
+        .mockResolvedValueOnce({
+          rows: [{ headline: null, bio: null, skills: [] }],
+        }) // getProfile
         .mockResolvedValueOnce({ rows: [] }) // getCvText job lookup
-        .mockResolvedValueOnce({ rows: [{ id: 'cl1', content: 'draft text' }] }); // INSERT
+        .mockResolvedValueOnce({
+          rows: [{ id: 'cl1', content: 'draft text' }],
+        }); // INSERT
 
       await service.generate('j1', 'u1');
 
@@ -149,7 +157,7 @@ describe('CoverLetterService', () => {
       db.query.mockResolvedValueOnce({ rows: [{ id: 'cl1' }] }); // INSERT
       await service.create('u1', { title: 'My letter', body_text: 'Hi' });
       const insert = findCall('INSERT INTO cover_letters');
-      expect(insert![0]).toContain("source, template_id");
+      expect(insert![0]).toContain('source, template_id');
       expect(insert![0]).toContain("VALUES ($1, $2, 'manual'");
       expect(ai.completeText).not.toHaveBeenCalled();
       expect(ai.enforceMonthlyCap).not.toHaveBeenCalled();
@@ -159,7 +167,10 @@ describe('CoverLetterService', () => {
       db.query
         .mockResolvedValueOnce({ rows: [{ id: 'cl1', user_id: 'u1' }] }) // getById
         .mockResolvedValueOnce({ rows: [{ id: 'cl1', body_text: 'x' }] }); // UPDATE
-      await service.updateFields('cl1', 'u1', { body_text: 'x', fields: { fullName: 'A' } });
+      await service.updateFields('cl1', 'u1', {
+        body_text: 'x',
+        fields: { fullName: 'A' },
+      });
       expect(ai.completeText).not.toHaveBeenCalled();
       expect(ai.enforceMonthlyCap).not.toHaveBeenCalled();
     });
@@ -169,7 +180,14 @@ describe('CoverLetterService', () => {
     it('restores previous_content and clears it', async () => {
       db.query
         .mockResolvedValueOnce({
-          rows: [{ id: 'cl1', user_id: 'u1', previous_content: 'old text', body_text: 'new' }],
+          rows: [
+            {
+              id: 'cl1',
+              user_id: 'u1',
+              previous_content: 'old text',
+              body_text: 'new',
+            },
+          ],
         }) // getById
         .mockResolvedValueOnce({ rows: [{ id: 'cl1', content: 'old text' }] }); // UPDATE
       await service.restorePrevious('cl1', 'u1');
@@ -193,7 +211,9 @@ describe('CoverLetterService', () => {
         .mockResolvedValueOnce({
           rows: [{ id: 'cl1', user_id: 'u1', body_text: 'old body' }],
         }) // getById
-        .mockResolvedValueOnce({ rows: [{ id: 'cl1', body_text: 'draft text' }] }); // UPDATE
+        .mockResolvedValueOnce({
+          rows: [{ id: 'cl1', body_text: 'draft text' }],
+        }); // UPDATE
       await service.rewriteBody('cl1', 'u1', 'shorter');
       expect(ai.enforceMonthlyCap).toHaveBeenCalledWith('u1');
       expect(ai.recordCall).toHaveBeenCalledWith('u1');
@@ -205,7 +225,9 @@ describe('CoverLetterService', () => {
       db.query.mockResolvedValueOnce({
         rows: [{ id: 'cl1', user_id: 'u1', body_text: '' }],
       });
-      await expect(service.rewriteBody('cl1', 'u1', 'shorter')).rejects.toThrow();
+      await expect(
+        service.rewriteBody('cl1', 'u1', 'shorter'),
+      ).rejects.toThrow();
       expect(ai.completeText).not.toHaveBeenCalled();
     });
   });
@@ -213,7 +235,9 @@ describe('CoverLetterService', () => {
   describe('attachToJob', () => {
     it('owns both letter and job before linking', async () => {
       db.query
-        .mockResolvedValueOnce({ rows: [{ id: 'cl1', user_id: 'u1', job_id: null }] }) // getById
+        .mockResolvedValueOnce({
+          rows: [{ id: 'cl1', user_id: 'u1', job_id: null }],
+        }) // getById
         .mockResolvedValueOnce({ rows: [{ '?column?': 1 }] }) // assertJobOwnership
         .mockResolvedValueOnce({ rows: [{ id: 'cl1', job_id: 'j1' }] });
       await service.attachToJob('cl1', 'u1', 'j1');
@@ -223,9 +247,13 @@ describe('CoverLetterService', () => {
 
     it('rejects attaching to a job the user does not own', async () => {
       db.query
-        .mockResolvedValueOnce({ rows: [{ id: 'cl1', user_id: 'u1', job_id: null }] }) // getById
+        .mockResolvedValueOnce({
+          rows: [{ id: 'cl1', user_id: 'u1', job_id: null }],
+        }) // getById
         .mockResolvedValueOnce({ rows: [] }); // assertJobOwnership fails
-      await expect(service.attachToJob('cl1', 'u1', 'foreign-job')).rejects.toThrow();
+      await expect(
+        service.attachToJob('cl1', 'u1', 'foreign-job'),
+      ).rejects.toThrow();
       expect(findCall('UPDATE cover_letters SET job_id')).toBeUndefined();
     });
   });

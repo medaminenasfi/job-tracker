@@ -213,7 +213,7 @@ describe('LatexCompilerService', () => {
         exitCode: 1,
         timedOut: false,
         diagnostics: Buffer.from(
-          "/job/input.tex:7: Undefined control sequence.\nl.7 \\nope\n",
+          '/job/input.tex:7: Undefined control sequence.\nl.7 \\nope\n',
         ),
       });
       const outcome = await service.compilePreview('\\nope', {});
