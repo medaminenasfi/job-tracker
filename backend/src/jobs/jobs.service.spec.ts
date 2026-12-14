@@ -198,3 +198,62 @@ describe('JobsService missing/foreign job handling', () => {
     );
   });
 });
+
+describe('JobsService status check for brand-new accounts (regression)', () => {
+  // Simulates job_statuses: empty until the default seed INSERT runs.
+  function statusDb(options: { seedable: boolean }) {
+    let seeded = false;
+    return {
+      query: jest.fn((sql: string) => {
+        if (
+          sql.startsWith(
+            'SELECT 1 FROM job_statuses WHERE user_id = $1 AND name',
+          )
+        )
+          return Promise.resolve({ rows: seeded ? [{ '?column?': 1 }] : [] });
+        if (sql.includes('LIMIT 1')) return Promise.resolve({ rows: [] });
+        if (sql.includes('INSERT INTO job_statuses')) {
+          seeded = options.seedable;
+          return Promise.resolve({ rows: [] });
+        }
+        return Promise.resolve({ rows: [] });
+      }),
+    };
+  }
+
+  it('seeds the default statuses so the first saved job is accepted', async () => {
+    const db = statusDb({ seedable: true });
+    const repo = { create: jest.fn().mockResolvedValue({ id: 'job-1' }) };
+    const service = new JobsService(
+      repo as unknown as JobsRepository,
+      db as never,
+    );
+    await service.create('new-user', {
+      title: 'Engineer',
+      company: 'Acme',
+      status: 'SAVED',
+    });
+    expect(repo.create).toHaveBeenCalled();
+    const seed = db.query.mock.calls.find(([sql]) =>
+      sql.includes('INSERT INTO job_statuses'),
+    );
+    expect(seed?.[0]).toContain('ON CONFLICT (user_id, name) DO NOTHING');
+  });
+
+  it('still rejects a status that does not exist after seeding', async () => {
+    const db = statusDb({ seedable: false });
+    const repo = { create: jest.fn() };
+    const service = new JobsService(
+      repo as unknown as JobsRepository,
+      db as never,
+    );
+    await expect(
+      service.create('new-user', {
+        title: 'Engineer',
+        company: 'Acme',
+        status: 'NOT_A_STATUS',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+});

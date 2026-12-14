@@ -59,7 +59,7 @@ services:
       # reported as "not configured". GOOGLE_CALLBACK_URL must match the authorized
       # redirect URI in Google Cloud Console and route through the Next proxy.
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-687565989886-gba5dmvehd7ov83aj4tfltk4n7bev54q.apps.googleusercontent.com}
-      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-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}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       - GOOGLE_CALLBACK_URL=${GOOGLE_CALLBACK_URL:-http://localhost:3001/api/auth/google/callback}
       # Cloudflare Turnstile (Phase 10). The default is Cloudflare's public
       # "always passes" TEST secret so local dev exercises the real verification

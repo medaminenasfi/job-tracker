@@ -23,8 +23,10 @@ function hasPoppler(): boolean {
   try {
     execFileSync('pdftotext', ['-v'], { stdio: 'ignore' });
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    // Some poppler builds (e.g. MSYS2 on Windows) print the version and exit
+    // 99 for `-v`. Only a binary that cannot be spawned at all is "missing".
+    return (err as NodeJS.ErrnoException).code !== 'ENOENT';
   }
 }
 

@@ -50,6 +50,12 @@ cd backend && npm run test:cov
 cd extension && npm test
 cd extension && npm run typecheck
 
+# Real-sandbox suites (LaTeX injection, container hardening, orphans, poppler).
+# Needs Docker + the worker image (docker build -t jobtracker/latex-worker:latest worker/).
+# On Windows (Git Bash) point at Docker Desktop's named pipe:
+cd backend && DOCKER_SOCKET='\\.\pipe\docker_engine' LATEX_INTEGRATION=1 CV_INTEGRATION=1 npx jest src/hardening src/latex src/cvs --runInBand
+# PowerShell: $env:DOCKER_SOCKET='\\.\pipe\docker_engine'; $env:LATEX_INTEGRATION='1'; $env:CV_INTEGRATION='1'; npx jest src/hardening src/latex src/cvs --runInBand
+
 # Frontend (Next.js + Vitest): unit/component tests, type check, lint
 cd front && npm test
 cd front && npm run typecheck

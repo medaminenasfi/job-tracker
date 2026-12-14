@@ -6,6 +6,7 @@ import {
 import * as bcrypt from 'bcrypt';
 import { DbService } from '../db/db.service';
 import { collectUserFiles, removeUserFiles } from '../cvs/user-files';
+import { ensureDefaultStatuses } from './default-statuses';
 import {
   changePasswordSchema,
   jobStatusCreateSchema,
@@ -17,7 +18,7 @@ export class UsersService {
   constructor(private db: DbService) {}
 
   async listStatuses(userId: string) {
-    await this.ensureDefaultStatuses(userId);
+    await ensureDefaultStatuses(this.db, userId);
     const result = await this.db.query(
       'SELECT id, name, color, position, is_default FROM job_statuses WHERE user_id = $1 ORDER BY position, created_at',
       [userId],
@@ -122,26 +123,6 @@ export class UsersService {
     );
     if (!result.rows[0]) throw new BadRequestException('Status not found');
     return { deleted: true };
-  }
-
-  private async ensureDefaultStatuses(userId: string) {
-    const existing = await this.db.query(
-      'SELECT 1 FROM job_statuses WHERE user_id = $1 LIMIT 1',
-      [userId],
-    );
-    if (existing.rows.length) return;
-    await this.db.query(
-      `
-      INSERT INTO job_statuses (user_id, name, color, position, is_default)
-      SELECT $1, defaults.name, defaults.color, defaults.position, true
-      FROM (VALUES
-        ('SAVED', 'sky', 0), ('APPLIED', 'blue', 1), ('ACCEPTED', 'violet', 2),
-        ('INTERVIEW', 'amber', 3), ('OFFER', 'emerald', 4), ('REJECTED', 'rose', 5),
-        ('WITHDRAWN', 'slate', 6)
-      ) AS defaults(name, color, position)
-    `,
-      [userId],
-    );
   }
 
   async updateProfile(userId: string, data: { name?: string; email?: string }) {

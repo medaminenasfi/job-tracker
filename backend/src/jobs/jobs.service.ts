@@ -16,6 +16,7 @@ import {
   jobStatusSchema,
   jobQuerySchema,
 } from './jobs.schemas';
+import { ensureDefaultStatuses } from '../users/default-statuses';
 
 @Injectable()
 export class JobsService {
@@ -225,11 +226,20 @@ export class JobsService {
   }
 
   private async assertStatus(userId: string, status?: string) {
-    if (!status || !this.db) return;
-    const result = await this.db.query(
-      'SELECT 1 FROM job_statuses WHERE user_id = $1 AND name = $2',
-      [userId, status],
-    );
+    const db = this.db;
+    if (!status || !db) return;
+    const lookup = () =>
+      db.query('SELECT 1 FROM job_statuses WHERE user_id = $1 AND name = $2', [
+        userId,
+        status,
+      ]);
+    let result = await lookup();
+    if (!result.rows[0]) {
+      // A new account may not have its default statuses yet (they are seeded
+      // lazily): seed them once, then re-check.
+      await ensureDefaultStatuses(db, userId);
+      result = await lookup();
+    }
     if (!result.rows[0])
       throw new BadRequestException('Status is not configured for this user');
   }
