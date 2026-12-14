@@ -418,7 +418,7 @@ export class AdminService {
     const inUse = await this.adminRepo.countGeneratedCvsForTemplate(id);
     if (inUse > 0) {
       throw new BadRequestException(
-        `Template is used by ${inUse} generated CV(s) — deactivate it instead`,
+        `Template is used by ${inUse} generated document(s) — deactivate it instead`,
       );
     }
     await this.adminRepo.deleteCvTemplate(id);

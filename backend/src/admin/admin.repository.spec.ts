@@ -10,6 +10,34 @@ describe('AdminRepository', () => {
     repo = new AdminRepository({ query } as never);
   });
 
+  describe('deleteUser', () => {
+    it('lists the user files before the cascading delete', async () => {
+      query
+        .mockResolvedValueOnce({ rows: [] }) // collectUserFiles
+        .mockResolvedValueOnce({ rows: [] }); // DELETE
+      await repo.deleteUser('u2');
+      expect(query.mock.calls[0][0]).toContain('FROM cvs WHERE user_id = $1');
+      expect(query.mock.calls[1][0]).toContain('DELETE FROM users WHERE id');
+      expect(query.mock.calls[1][1]).toEqual(['u2']);
+    });
+  });
+
+  describe('countGeneratedCvsForTemplate', () => {
+    it('counts generated CVs and generated cover letters together', async () => {
+      query.mockResolvedValueOnce({ rows: [{ count: '3' }] });
+      await expect(repo.countGeneratedCvsForTemplate('t1')).resolves.toBe(3);
+      const [sql, vals] = query.mock.calls[0];
+      expect(sql).toContain('FROM generated_cvs');
+      expect(sql).toContain('FROM generated_cover_letters');
+      expect(vals).toEqual(['t1']);
+    });
+
+    it('returns 0 when nothing references the template', async () => {
+      query.mockResolvedValueOnce({ rows: [{ count: '0' }] });
+      await expect(repo.countGeneratedCvsForTemplate('t1')).resolves.toBe(0);
+    });
+  });
+
   describe('listUsers', () => {
     it('binds search/role/status filters and pagination in order', async () => {
       query

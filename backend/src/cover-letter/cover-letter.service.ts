@@ -8,12 +8,67 @@ import {
 } from '@nestjs/common';
 import { AiService } from '../ai/ai.service';
 import { DbService } from '../db/db.service';
-import { CoverLetter, CoverLetterSource } from './cover-letter.types';
+import type { CvStructuredData } from '../cvs/cv-schemas';
+import {
+  CoverLetter,
+  CoverLetterFields,
+  CoverLetterSource,
+} from './cover-letter.types';
 
 export interface GenerateOptions {
   tone?: string;
   language?: string;
   description?: string;
+}
+
+interface ProfileContext {
+  name: string | null;
+  email: string | null;
+  headline: string | null;
+  bio: string | null;
+  skills: string[] | null;
+}
+
+interface JobContext {
+  title: string;
+  company: string;
+  description: string | null;
+}
+
+/**
+ * AI fill writes the non-body template fields too (MVP4 Phase 5), but only the
+ * EMPTY ones — a value the user typed is never overwritten. Pure so it can be
+ * tested without the database.
+ */
+export function mergeAutoFields(
+  existing: CoverLetterFields | null | undefined,
+  ctx: {
+    profile: ProfileContext;
+    cv: Partial<CvStructuredData> | null;
+    company: string | null;
+    today?: Date;
+  },
+): CoverLetterFields {
+  const suggested: CoverLetterFields = {
+    fullName: ctx.cv?.fullName || ctx.profile.name || undefined,
+    headline: ctx.profile.headline || undefined,
+    email: ctx.cv?.email || ctx.profile.email || undefined,
+    phone: ctx.cv?.phone || undefined,
+    date: (ctx.today ?? new Date()).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }),
+    companyName: ctx.company || undefined,
+  };
+  const merged: CoverLetterFields = { ...(existing ?? {}) };
+  for (const [key, value] of Object.entries(suggested) as [
+    keyof CoverLetterFields,
+    string | undefined,
+  ][]) {
+    if (value && !merged[key]?.trim()) merged[key] = value;
+  }
+  return merged;
 }
 
 // Single column list so every SELECT / RETURNING stays in sync with the
@@ -40,13 +95,13 @@ export class CoverLetterService {
     // Get user profile
     const profile = await this.getProfile(userId);
 
-    // Get CV text if linked
-    const cvText = await this.getCvText(jobId, userId);
+    // The job's CV, or the user's default CV when none is linked
+    const cv = await this.getCv(jobId, userId);
 
     // Build prompt (pasted description overrides the saved job description)
     const prompt = this.buildPrompt(
       { ...job, description: options.description ?? job.description },
-      cvText,
+      cv.text,
       profile,
       options,
     );
@@ -56,8 +111,11 @@ export class CoverLetterService {
     const content = await this.ai.completeText(prompt);
     await this.ai.recordCall(userId);
 
-    // Store draft
-    return this.store(userId, jobId, content, this.deriveTitle(job));
+    const fields = mergeAutoFields(
+      {},
+      { profile, cv: cv.structured, company: job.company },
+    );
+    return this.store(userId, jobId, content, this.deriveTitle(job), fields);
   }
 
   // List all cover letters for a job
@@ -78,10 +136,10 @@ export class CoverLetterService {
        FROM cover_letters WHERE id = $1`,
       [id],
     );
-    const row = result.rows[0];
+    const row = result.rows[0] as CoverLetter | undefined;
     if (!row) return null;
     await this.assertOwnership(row, userId);
-    return row as CoverLetter;
+    return row;
   }
 
   // Update (edit) a cover letter
@@ -103,7 +161,9 @@ export class CoverLetterService {
     return result.rows[0] as CoverLetter;
   }
 
-  // Regenerate (replace) a cover letter
+  // AI fill for an existing letter: from its job, or — for a standalone
+  // letter — from a pasted job description (MVP4 Phase 3). The current body is
+  // stashed in previous_content so the UI can restore it.
   async regenerate(
     id: string,
     userId: string,
@@ -112,34 +172,47 @@ export class CoverLetterService {
     const existing = await this.getById(id, userId);
     if (!existing) throw new NotFoundException('Cover letter not found');
 
-    // Regenerating rebuilds the draft from its job. A standalone letter (no job)
-    // has nothing to regenerate from — the user edits it directly instead.
-    if (!existing.job_id) {
-      throw new BadRequestException('This cover letter is not linked to a job');
+    let job: JobContext;
+    if (existing.job_id) {
+      const saved = await this.getJobOrThrow(existing.job_id, userId);
+      job = { ...saved, description: options.description ?? saved.description };
+    } else {
+      if (!options.description) {
+        throw new BadRequestException(
+          'Paste a job description (or attach the letter to a job) to generate with AI',
+        );
+      }
+      const title = existing.title?.trim();
+      job = {
+        title:
+          title && !/^untitled/i.test(title) ? title : 'the advertised role',
+        company: existing.fields?.companyName?.trim() || 'the company',
+        description: options.description,
+      };
     }
 
-    const job = await this.getJobOrThrow(existing.job_id, userId);
-
-    // Get fresh profile and CV
     const profile = await this.getProfile(userId);
-    const cvText = await this.getCvText(job.id, userId);
+    const cv = await this.getCv(existing.job_id, userId);
 
-    const prompt = this.buildPrompt(
-      { ...job, description: options.description ?? job.description },
-      cvText,
-      profile,
-      options,
-    );
+    const prompt = this.buildPrompt(job, cv.text, profile, options);
     await this.ai.enforceMonthlyCap(userId);
     const content = await this.ai.completeText(prompt);
     await this.ai.recordCall(userId);
 
+    const fields = mergeAutoFields(existing.fields, {
+      profile,
+      cv: cv.structured,
+      company: existing.job_id ? job.company : null,
+    });
+    const previous = existing.body_text || existing.content || null;
+
     const result = await this.db.query(
       `UPDATE cover_letters
-        SET content = $1, body_text = $1, edited = false, generated_at = now(),
-            updated_at = now(), previous_content = $3
+        SET content = $1, body_text = $1, edited = false, source = 'ai',
+            fields = $4, generated_at = now(), updated_at = now(),
+            previous_content = $3
         WHERE id = $2 RETURNING ${COVER_LETTER_COLUMNS}`,
-      [content, id, existing.content],
+      [content, id, previous, JSON.stringify(fields)],
     );
     if (!result.rows[0]) throw new NotFoundException('Cover letter not found');
     return result.rows[0] as CoverLetter;
@@ -184,14 +257,8 @@ export class CoverLetterService {
       body_text?: string;
     },
   ): Promise<CoverLetter> {
-    if (data.template_id) {
-      const t = await this.db.query(
-        `SELECT 1 FROM cv_templates WHERE id = $1 AND template_type = 'cover_letter'`,
-        [data.template_id],
-      );
-      if (!t.rows[0])
-        throw new BadRequestException('Unknown cover-letter template');
-    }
+    if (data.template_id)
+      await this.assertCoverLetterTemplate(data.template_id);
     const result = await this.db.query(
       `INSERT INTO cover_letters (user_id, title, source, template_id, fields, body_text, content, edited)
        VALUES ($1, $2, 'manual', $3, $4, $5, $5, true)
@@ -230,20 +297,30 @@ export class CoverLetterService {
     return result.rows[0] as CoverLetter;
   }
 
-  // Attach a letter to a job (must own both; the letter is detached first by
-  // allowing job_id to be overwritten — one letter, one job).
+  // Attach a letter to a job, or detach it (jobId = null). Must own both. One
+  // statement keeps both sides of the link in step atomically: the letter's
+  // job_id AND jobs.cover_letter_id ("the letter used" shown on Job Details),
+  // unlinking whichever other job of this user pointed at the letter before.
   async attachToJob(
     id: string,
     userId: string,
-    jobId: string,
+    jobId: string | null,
   ): Promise<CoverLetter> {
     const existing = await this.getById(id, userId);
     if (!existing) throw new NotFoundException('Cover letter not found');
-    await this.assertJobOwnership(jobId, userId);
+    if (jobId) await this.assertJobOwnership(jobId, userId);
     const result = await this.db.query(
-      `UPDATE cover_letters SET job_id = $1, updated_at = now()
-       WHERE id = $2 RETURNING ${COVER_LETTER_COLUMNS}`,
-      [jobId, id],
+      `WITH unlinked AS (
+         UPDATE jobs SET cover_letter_id = NULL
+          WHERE cover_letter_id = $2 AND user_id = $3
+            AND id IS DISTINCT FROM $1::uuid
+       ), linked AS (
+         UPDATE jobs SET cover_letter_id = $2
+          WHERE id = $1::uuid AND user_id = $3
+       )
+       UPDATE cover_letters SET job_id = $1::uuid, updated_at = now()
+        WHERE id = $2 RETURNING ${COVER_LETTER_COLUMNS}`,
+      [jobId, id, userId],
     );
     return result.rows[0] as CoverLetter;
   }
@@ -290,10 +367,13 @@ export class CoverLetterService {
       fields?: Record<string, string>;
       body_text?: string;
       title?: string;
+      template_id?: string | null;
     },
   ): Promise<CoverLetter> {
     const existing = await this.getById(id, userId);
     if (!existing) throw new NotFoundException('Cover letter not found');
+    if (data.template_id)
+      await this.assertCoverLetterTemplate(data.template_id);
     const sets: string[] = ['updated_at = now()'];
     const values: unknown[] = [];
     let idx = 1;
@@ -310,6 +390,10 @@ export class CoverLetterService {
     if (data.title !== undefined) {
       sets.push(`title = $${idx++}`);
       values.push(data.title);
+    }
+    if (data.template_id !== undefined) {
+      sets.push(`template_id = $${idx++}`);
+      values.push(data.template_id);
     }
     sets.push('edited = true');
     values.push(id);
@@ -328,13 +412,17 @@ export class CoverLetterService {
 
   // --- Private helpers ---
 
-  private async getJobOrThrow(jobId: string, userId: string) {
+  private async getJobOrThrow(
+    jobId: string,
+    userId: string,
+  ): Promise<JobContext & { id: string }> {
     const result = await this.db.query(
       `SELECT id, title, company, description FROM jobs WHERE id = $1 AND user_id = $2`,
       [jobId, userId],
     );
-    if (!result.rows[0]) throw new NotFoundException('Job not found');
-    return result.rows[0];
+    const job = result.rows[0] as (JobContext & { id: string }) | undefined;
+    if (!job) throw new NotFoundException('Job not found');
+    return job;
   }
 
   public async assertJobOwnership(jobId: string, userId: string) {
@@ -362,44 +450,83 @@ export class CoverLetterService {
     await this.assertJobOwnership(letter.job_id, userId);
   }
 
+  private async assertCoverLetterTemplate(templateId: string): Promise<void> {
+    const t = await this.db.query(
+      `SELECT 1 FROM cv_templates WHERE id = $1 AND template_type = 'cover_letter'`,
+      [templateId],
+    );
+    if (!t.rows[0])
+      throw new BadRequestException('Unknown cover-letter template');
+  }
+
   private deriveTitle(job: { title: string; company?: string | null }): string {
     return job.company ? `${job.title} — ${job.company}` : job.title;
   }
 
-  private async getProfile(userId: string) {
+  // Account contact details + profile in one query; the profile row may not
+  // exist yet (LEFT JOIN).
+  private async getProfile(userId: string): Promise<ProfileContext> {
     const result = await this.db.query(
-      `SELECT headline, bio, skills FROM user_profiles WHERE user_id = $1`,
+      `SELECT u.name, u.email, p.headline, p.bio, p.skills
+         FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
+        WHERE u.id = $1`,
       [userId],
     );
-    return result.rows[0] || { headline: null, bio: null, skills: [] };
+    const row = result.rows[0] as Partial<ProfileContext> | undefined;
+    return {
+      name: row?.name ?? null,
+      email: row?.email ?? null,
+      headline: row?.headline ?? null,
+      bio: row?.bio ?? null,
+      skills: row?.skills ?? [],
+    };
   }
 
-  private async getCvText(
-    jobId: string,
+  // The CV linked to the job, else the user's default CV (standalone letters
+  // and jobs without a CV still get CV context). Always scoped to the user.
+  private async getCv(
+    jobId: string | null,
     userId: string,
-  ): Promise<string | null> {
-    const jobResult = await this.db.query(
-      `SELECT cv_id FROM jobs WHERE id = $1 AND user_id = $2`,
-      [jobId, userId],
-    );
-    const cvId = jobResult.rows[0]?.cv_id;
-    if (!cvId) return null;
-
-    const cvResult = await this.db.query(
-      `SELECT parsed_text FROM cvs WHERE id = $1 AND user_id = $2`,
-      [cvId, userId],
-    );
-    return cvResult.rows[0]?.parsed_text || null;
+  ): Promise<{
+    text: string | null;
+    structured: Partial<CvStructuredData> | null;
+  }> {
+    let cvId: string | null = null;
+    if (jobId) {
+      const jobResult = await this.db.query(
+        `SELECT cv_id FROM jobs WHERE id = $1 AND user_id = $2`,
+        [jobId, userId],
+      );
+      cvId =
+        (jobResult.rows[0] as { cv_id?: string | null } | undefined)?.cv_id ??
+        null;
+    }
+    const cvResult = cvId
+      ? await this.db.query(
+          `SELECT parsed_text, structured_data FROM cvs WHERE id = $1 AND user_id = $2`,
+          [cvId, userId],
+        )
+      : await this.db.query(
+          `SELECT parsed_text, structured_data FROM cvs
+            WHERE user_id = $1 AND is_default = true LIMIT 1`,
+          [userId],
+        );
+    const row = cvResult.rows[0] as
+      | {
+          parsed_text?: string | null;
+          structured_data?: Partial<CvStructuredData> | null;
+        }
+      | undefined;
+    return {
+      text: row?.parsed_text || null,
+      structured: row?.structured_data ?? null,
+    };
   }
 
   private buildPrompt(
-    job: { title: string; company: string; description: string | null },
+    job: JobContext,
     cvText: string | null,
-    profile: {
-      headline: string | null;
-      bio: string | null;
-      skills: string[] | null;
-    },
+    profile: ProfileContext,
     options: GenerateOptions = {},
   ): string {
     const skills = Array.isArray(profile?.skills)
@@ -437,22 +564,15 @@ Length: 250-400 words. Plain text only, no markdown.
     jobId: string | null,
     content: string,
     title: string | null,
+    fields: CoverLetterFields = {},
     source: CoverLetterSource = 'ai',
   ): Promise<CoverLetter> {
     const result = await this.db.query(
-      `INSERT INTO cover_letters (user_id, job_id, title, source, content, body_text)
-       VALUES ($1, $2, $3, $4, $5, $5)
+      `INSERT INTO cover_letters (user_id, job_id, title, source, content, body_text, fields)
+       VALUES ($1, $2, $3, $4, $5, $5, $6)
        RETURNING ${COVER_LETTER_COLUMNS}`,
-      [userId, jobId, title, source, content],
+      [userId, jobId, title, source, content, JSON.stringify(fields)],
     );
     return result.rows[0] as CoverLetter;
-  }
-
-  private async getUserIdFromJob(jobId: string): Promise<string> {
-    const result = await this.db.query(
-      'SELECT user_id FROM jobs WHERE id = $1',
-      [jobId],
-    );
-    return result.rows[0]?.user_id;
   }
 }

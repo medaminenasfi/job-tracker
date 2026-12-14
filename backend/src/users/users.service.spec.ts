@@ -1,6 +1,12 @@
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { join } from 'path';
 import { UsersService } from './users.service';
+
+const unlinkMock = jest.fn<Promise<void>, [string]>();
+jest.mock('fs/promises', () => ({
+  unlink: (path: string) => unlinkMock(path),
+}));
 
 describe('UsersService', () => {
   let query: jest.Mock;
@@ -8,6 +14,7 @@ describe('UsersService', () => {
 
   beforeEach(() => {
     query = jest.fn();
+    unlinkMock.mockReset().mockResolvedValue(undefined);
     service = new UsersService({ query } as never);
   });
 
@@ -117,12 +124,27 @@ describe('UsersService', () => {
   });
 
   describe('deleteAccount', () => {
-    it('deletes the user row', async () => {
-      query.mockResolvedValueOnce({ rows: [] });
+    it('collects the user files, deletes the row, then removes the files', async () => {
+      query
+        .mockResolvedValueOnce({ rows: [{ kind: 'generated', id: 'g1' }] })
+        .mockResolvedValueOnce({ rows: [] });
       const result = await service.deleteAccount('u1');
       expect(result).toEqual({ deleted: true });
-      expect(query.mock.calls[0][0]).toContain('DELETE FROM users WHERE id');
-      expect(query.mock.calls[0][1]).toEqual(['u1']);
+      // Files must be listed BEFORE the cascade deletes their rows.
+      expect(query.mock.calls[0][0]).toContain('FROM generated_cover_letters');
+      expect(query.mock.calls[1][0]).toContain('DELETE FROM users WHERE id');
+      expect(query.mock.calls[1][1]).toEqual(['u1']);
+      expect(unlinkMock).toHaveBeenCalledWith(
+        expect.stringContaining(join('uploads', 'generated', 'g1.pdf')),
+      );
+    });
+
+    it('leaves files alone when the delete fails', async () => {
+      query
+        .mockResolvedValueOnce({ rows: [{ kind: 'cv', id: 'cv1' }] })
+        .mockRejectedValueOnce(new Error('db down'));
+      await expect(service.deleteAccount('u1')).rejects.toThrow('db down');
+      expect(unlinkMock).not.toHaveBeenCalled();
     });
   });
 

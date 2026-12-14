@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { DbService } from '../db/db.service';
+import { collectUserFiles, removeUserFiles } from '../cvs/user-files';
 import { hashToken } from '../auth/token-hash';
 import type {
   AdminUsersQuery,
@@ -129,8 +130,10 @@ export class AdminRepository {
   }
 
   async deleteUser(id: string) {
-    // jobs/refresh_tokens cascade via ON DELETE CASCADE FKs.
+    // Rows cascade via ON DELETE CASCADE FKs; CV/PDF files on disk do not.
+    const files = await collectUserFiles(this.db, id);
     await this.db.query('DELETE FROM users WHERE id = $1', [id]);
+    await removeUserFiles(files);
   }
 
   async countAdmins() {
@@ -336,9 +339,13 @@ export class AdminRepository {
     return this.getCvTemplate(id);
   }
 
+  // Both generated_cvs and generated_cover_letters reference the template with
+  // ON DELETE RESTRICT, so both must be counted or a delete hits the FK (500).
   async countGeneratedCvsForTemplate(id: string) {
     const result = await this.db.query(
-      'SELECT COUNT(*)::int AS count FROM generated_cvs WHERE template_id = $1',
+      `SELECT (SELECT COUNT(*) FROM generated_cvs WHERE template_id = $1)
+            + (SELECT COUNT(*) FROM generated_cover_letters WHERE template_id = $1)
+            AS count`,
       [id],
     );
     return Number(result.rows[0]?.count ?? 0);

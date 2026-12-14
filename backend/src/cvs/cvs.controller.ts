@@ -16,13 +16,13 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { createReadStream, existsSync } from 'fs';
-import { join, resolve } from 'path';
+import { join } from 'path';
 import { Response } from 'express';
 import { CvsService, BUILT_CV_SOURCE, cvMaxBytes } from './cvs.service';
 import { MulterExceptionFilter } from './multer-exception.filter';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-
-const generatedCvDir = () => join(resolve(), 'storage', 'latex');
+// One source of truth for where compiled PDFs are written (LatexBuildService).
+import { generatedCvDir } from '../latex/latex-build.service';
 
 @UseGuards(JwtAuthGuard)
 @UseFilters(new MulterExceptionFilter())

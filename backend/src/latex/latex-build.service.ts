@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   NotFoundException,
@@ -42,6 +44,12 @@ export interface GeneratedCvRow {
 // Compiling is CPU/container-expensive: bound how many run at once so a burst of
 // requests cannot starve the API host.
 const MAX_CONCURRENT_COMPILES = 2;
+
+// Final PDF builds share ONE hourly budget per user across CV and cover-letter
+// exports (MVP4 Phase 7), so neither feature exempts the other. Counted from
+// the database so it holds across restarts; the per-route throttle stays as a
+// per-IP backstop.
+export const MAX_BUILDS_PER_HOUR = 10;
 
 export interface BuildTemplate {
   id: string;
@@ -146,6 +154,7 @@ export class LatexBuildService implements OnModuleInit {
       );
     }
     const template = await this.getActiveTemplate(parsed.data.template_id);
+    await this.assertBuildQuota(userId);
     const result = await this.db.query(
       `INSERT INTO generated_cvs (id, user_id, template_id, field_values, status)
        VALUES ($1, $2, $3, $4, 'queued')
@@ -159,6 +168,26 @@ export class LatexBuildService implements OnModuleInit {
     // a container (the roadmap's queue semantics, without adding Redis).
     void this.enqueue(row, template);
     return row;
+  }
+
+  private async assertBuildQuota(userId: string): Promise<void> {
+    const result = await this.db.query(
+      `SELECT (SELECT COUNT(*) FROM generated_cvs
+                WHERE user_id = $1 AND created_at > now() - interval '1 hour')
+            + (SELECT COUNT(*) FROM generated_cover_letters
+                WHERE user_id = $1 AND created_at > now() - interval '1 hour')
+            AS count`,
+      [userId],
+    );
+    const used = Number(
+      (result.rows[0] as { count?: string | number } | undefined)?.count ?? 0,
+    );
+    if (used >= MAX_BUILDS_PER_HOUR) {
+      throw new HttpException(
+        'PDF export limit reached — try again in an hour',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
   }
 
   async findOne(userId: string, id: string) {
@@ -329,6 +358,7 @@ export class LatexBuildService implements OnModuleInit {
     const template = await this.getActiveCoverLetterTemplate(
       parsed.data.template_id,
     );
+    await this.assertBuildQuota(userId);
     const result = await this.db.query(
       `INSERT INTO generated_cover_letters (id, user_id, template_id, field_values, status)
        VALUES ($1, $2, $3, $4, 'queued')

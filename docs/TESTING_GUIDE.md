@@ -50,8 +50,10 @@ cd backend && npm run test:cov
 cd extension && npm test
 cd extension && npm run typecheck
 
-# Frontend (Next.js): type check (no test runner configured)
-cd front && npx tsc --noEmit
+# Frontend (Next.js + Vitest): unit/component tests, type check, lint
+cd front && npm test
+cd front && npm run typecheck
+cd front && npm run lint
 ```
 
 All green = Phases 3â€“10 logic (auth, jobs, validation, dedup, admin, dashboard,
@@ -872,15 +874,30 @@ saved job with a description, and one active **cover_letter** template
 13. Builder (`/cover-letters/:id`) â€” 3 steps:
     - **Template**: pick an active cover-letter template.
     - **Fill**: Manual (8 fields + body textarea, zero AI calls) or
-      AI (Regenerate from job, Shorter / More formal / Translate
-      rewrites, tone + language inputs, Restore previous version).
+      AI: **Generate / Regenerate with AI** from the attached job, or —
+      for a standalone letter — from a **pasted job description**
+      (button disabled until one is pasted); Shorter / More formal /
+      Translate rewrites, tone + language inputs, Restore previous
+      version. After any AI action the editor shows the NEW text
+      (unsaved edits are saved first, so they are never lost). AI fill
+      also fills EMPTY fields (name, email, phone, headline, date,
+      company) from your account/profile/default CV; typed values are
+      kept. The letter's badge becomes **AI**.
+    - A confirm dialog appears only when AI would replace edited text.
     - **Preview & export**: live SplitPreviewPane (debounced, sandbox
       only) + Export PDF (queued -> compiling -> ready -> download).
+      When Export is disabled, the reason is shown next to it (no
+      template / empty body / export in progress).
 14. Autosave fires 800 ms after typing stops (PATCH
-    `/api/cover-letters/:id/fields`); closing the tab with unsaved
-    changes triggers the browser's unsaved-changes guard.
-15. **Attach to job** picker links a standalone letter to a job; the
-    job details then shows it. Duplicate creates an independent copy.
+    `/api/cover-letters/:id/fields`, which also saves the chosen
+    **template**: reopen the letter and it is still selected, and the
+    list's Download works). With unsaved changes, closing the tab OR
+    clicking an in-app link asks for confirmation.
+15. **Attach to job** picker shows the currently attached job; changing
+    it sets both the letter's job and `jobs.cover_letter_id`, so the
+    job's details show it as the letter used (and any other job that
+    pointed at this letter is unlinked). Choosing **None** detaches.
+    Duplicate creates an independent copy.
 16. Export prefills fullName/companyName/date from the letter's fields.
 
 ### E. Hardening (Phase 7)
@@ -890,4 +907,12 @@ saved job with a description, and one active **cover_letter** template
 18. Manual fill and field saves make **zero** AI calls (covered by
     `cover-letter.service.spec.ts`).
 19. Both budgets shared: generate/regenerate/rewrite honor the AI
-    monthly cap; cover-letter builds share the compile throttle.
+    monthly cap; CV and cover-letter PDF exports share ONE per-user
+    budget of 10 builds/hour (the 11th of either kind -> 429).
+20. Admin: deleting a cover-letter template that already produced PDFs
+    is refused with a clear 400 ("deactivate it instead"), never a 500.
+21. Deleting an account (Settings, or admin -> Users -> delete) also
+    removes that user's uploaded CV files and generated PDFs from
+    `backend/uploads/`.
+22. A **built** CV in `/dashboard/profile/cvs` downloads its PDF
+    (previously 404) and deleting it removes the PDF file.

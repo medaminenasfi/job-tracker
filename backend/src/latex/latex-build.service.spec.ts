@@ -280,4 +280,56 @@ describe('LatexBuildService', () => {
       callsContaining("WHERE status IN ('queued', 'compiling')"),
     ).toHaveLength(2);
   });
+
+  describe('shared hourly build quota (MVP4 Phase 7)', () => {
+    // Wrap the default mock so the quota query reports `used` recent builds.
+    function mockUsed(used: number) {
+      mockQueries();
+      const base = db.query.getMockImplementation()!;
+      db.query.mockImplementation((sql: string, values?: unknown[]) =>
+        sql.includes('FROM generated_cover_letters') && sql.includes('COUNT(*)')
+          ? Promise.resolve({ rows: [{ count: String(used) }] })
+          : base(sql, values),
+      );
+    }
+
+    it('allows a CV build under the limit', async () => {
+      mockUsed(9);
+      compiler.compile.mockResolvedValue({ ok: false, reason: 'timeout' });
+      const row = await service.create('u1', {
+        template_id: TEMPLATE_ID,
+        fields: { fullName: 'Ada' },
+      });
+      expect(row.status).toBe('queued');
+    });
+
+    it('blocks a CV build once CV + cover-letter builds hit the limit', async () => {
+      mockUsed(10);
+      await expect(
+        service.create('u1', { template_id: TEMPLATE_ID, fields: {} }),
+      ).rejects.toMatchObject({ status: 429 });
+      expect(callsContaining('INSERT INTO generated_cvs')).toHaveLength(0);
+    });
+
+    it('blocks a cover-letter build from the same shared budget', async () => {
+      mockUsed(10);
+      await expect(
+        service.buildCoverLetter('u1', {
+          template_id: TEMPLATE_ID,
+          fields: { bodyText: 'Hi' },
+        }),
+      ).rejects.toMatchObject({ status: 429 });
+      expect(
+        callsContaining('INSERT INTO generated_cover_letters'),
+      ).toHaveLength(0);
+    });
+
+    it('scopes the quota count to the requesting user', async () => {
+      mockUsed(0);
+      compiler.compile.mockResolvedValue({ ok: false, reason: 'timeout' });
+      await service.create('u1', { template_id: TEMPLATE_ID, fields: {} });
+      const [, values] = callsContaining('COUNT(*)')[0];
+      expect(values).toEqual(['u1']);
+    });
+  });
 });

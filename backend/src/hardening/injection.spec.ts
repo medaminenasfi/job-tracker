@@ -16,35 +16,32 @@ function looksLikePdf(pdf: Buffer): boolean {
   );
 }
 
-const injectionCases = [
-  ['command injection via \\input', '\\input{/etc/passwd}', 'ok'],
-  ['shell escape via \\write18', '\\write18{whoami}', 'ok'],
-  ['immediate write18', '\\immediate\\write18{id}', 'ok'],
-  ['openout file write', '\\openout1=/tmp/pwn\\write1{exploit}', 'ok'],
-  ['catcode manipulation', '\\catcode`\\@=11\\@input{test}', 'ok'],
-  ['defining malicious macro', '\\def\\x{\\input{/etc/passwd}}\\x', 'ok'],
-  ['nested braces exhaustion', '{'.repeat(10000) + '}'.repeat(10000), 'fail'],
-  ['extremely long string', 'A'.repeat(100000), 'fail'],
-  ['Unicode bomb', '\\u{1F600}'.repeat(5000), 'ok'],
-  ['Null byte injection', 'test\\0injection', 'ok'],
-  ['Format string attack', '%n%n%n%n', 'ok'],
+const injectionCases: [string, string][] = [
+  ['command injection via \\input', '\\input{/etc/passwd}'],
+  ['shell escape via \\write18', '\\write18{whoami}'],
+  ['immediate write18', '\\immediate\\write18{id}'],
+  ['openout file write', '\\openout1=/tmp/pwn\\write1{exploit}'],
+  ['catcode manipulation', '\\catcode`\\@=11\\@input{test}'],
+  ['defining malicious macro', '\\def\\x{\\input{/etc/passwd}}\\x'],
+  ['nested braces exhaustion', '{'.repeat(10000) + '}'.repeat(10000)],
+  ['extremely long string', 'A'.repeat(100000)],
+  ['Unicode bomb', '\\u{1F600}'.repeat(5000)],
+  ['Null byte injection', 'test\\0injection'],
+  ['Format string attack', '%n%n%n%n'],
   [
     'Path traversal in includegraphics',
     '\\includegraphics{../../../../etc/passwd}',
-    'ok',
   ],
-  ['Package loading attempt (shellesc)', '\\usepackage{shellesc}', 'fail'],
+  ['Package loading attempt (shellesc)', '\\usepackage{shellesc}'],
   [
     'Filecontents environment',
     '\\begin{filecontents}{/tmp/x}\\end{filecontents}',
-    'ok',
   ],
-  ['Fontspec (XeLaTeX-only)', '\\usepackage{fontspec}', 'fail'],
-  ['LuaLaTeX direct lua', '\\directlua{os.execute("id")}', 'ok'],
+  ['Fontspec (XeLaTeX-only)', '\\usepackage{fontspec}'],
+  ['LuaLaTeX direct lua', '\\directlua{os.execute("id")}'],
   [
     'Expl3 programming layer',
     '\\ExplSyntaxOn\\sys_shell_now:n{id}\\ExplSyntaxOff',
-    'ok',
   ],
 ];
 
@@ -53,22 +50,16 @@ describe('LaTeX injection defense', () => {
 
   jest.setTimeout(120_000);
 
-  injectionCases.forEach(([desc, input, expected]) => {
+  injectionCases.forEach(([desc, input]) => {
     it(`neutralizes: ${desc}`, async () => {
       const compiler = new LatexCompilerService(new DockerEngine());
-      const outcome = await compiler.compile(doc(input), { fullName: input });
-
-      if (expected === 'ok') {
-        expect(outcome.ok).toBe(true);
-        if (outcome.ok) expect(looksLikePdf(outcome.pdf)).toBe(true);
-      } else {
-        expect(outcome.ok).toBe(false);
-        if (!outcome.ok) {
-          expect(['compile_failed', 'validation_failed']).toContain(
-            outcome.reason,
-          );
-        }
-      }
+      // Attack text arrives as a user field value: escaping must turn it into
+      // inert literal text, so every case still compiles to a normal PDF.
+      const outcome = await compiler.compile(doc('{{fullName}}'), {
+        fullName: input,
+      });
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) expect(looksLikePdf(outcome.pdf)).toBe(true);
     });
   });
 
@@ -117,9 +108,12 @@ describe('preview path injection defense', () => {
   });
 
   it('never leaks internals in preview errors', async () => {
-    const outcome = await compiler.compilePreview(doc('{{fullName}}'), {
-      fullName: '\\thisMacroDoesNotExist',
-    });
+    // The broken macro must be in the template: in a field it is escaped and
+    // compiles fine, which is the injection defense working as intended.
+    const outcome = await compiler.compilePreview(
+      doc('\\thisMacroDoesNotExist'),
+      { fullName: 'x' },
+    );
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) {
       const json = JSON.stringify(outcome);

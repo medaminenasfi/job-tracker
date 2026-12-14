@@ -382,7 +382,8 @@ describe('CvsService', () => {
         ['cv1', 'user1'],
       );
       expect(unlinkMock).toHaveBeenCalledWith(
-        expect.stringContaining(join('storage', 'latex', 'cv1.pdf')),
+        // Same directory LatexBuildService writes to (regression: was storage/latex).
+        expect.stringContaining(join('uploads', 'generated', 'cv1.pdf')),
       );
     });
   });

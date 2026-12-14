@@ -21,10 +21,13 @@ export const updateFieldsSchema = z.object({
   title: z.string().trim().max(200).optional(),
   fields: z.record(z.string(), z.string().max(20000)).optional(),
   body_text: z.string().max(50000).optional(),
+  // The chosen cover-letter template; null clears it.
+  template_id: z.string().uuid('Invalid template id').nullable().optional(),
 });
 
+// job_id null detaches the letter from its job.
 export const attachSchema = z.object({
-  job_id: z.string().uuid('Invalid job id'),
+  job_id: z.string().uuid('Invalid job id').nullable(),
 });
 
 export const rewriteSchema = z.object({

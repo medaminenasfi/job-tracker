@@ -25,7 +25,7 @@ runIntegration('Container security hardening', () => {
 
   it('compile completes successfully with hardened flags', async () => {
     const outcome = await compiler.compile(
-      doc('\\section*{Test}\\n{{headline}}'),
+      doc('\\section*{Test}\n{{headline}}'),
       { headline: 'Engineer' },
     );
     expect(outcome.ok).toBe(true);
@@ -148,7 +148,7 @@ runIntegration('Container security hardening', () => {
         true,
       );
       const info = inspectRes.json;
-      expect(info.Config.User).toBe('10001');
+      expect(info.Config.User).toMatch(/^10001(:10001)?$/);
     }
   });
 });

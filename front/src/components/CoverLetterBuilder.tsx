@@ -59,42 +59,82 @@ export function CoverLetterBuilder({ letterId }: { letterId: string }) {
   const autoExported = useRef(false);
   const [tone, setTone] = useState('Professional');
   const [language, setLanguage] = useState('');
+  const [jobDescription, setJobDescription] = useState('');
   const [dirty, setDirty] = useState(false);
   const [build, setBuild] = useState<GeneratedCoverLetter | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Hydrate the editor from the loaded letter (once per letter).
-  useEffect(() => {
-    if (!letter) return;
-    setFields(letter.fields ?? {});
-    setBody(letter.body_text || letter.content || '');
-    setTitle(letter.title ?? '');
-    setTemplateId(letter.template_id ?? '');
+  // Load a letter into the editor. Runs on first load AND after every
+  // server-side change (AI fill, rewrite, restore) — otherwise the editor keeps
+  // showing, previewing, exporting and autosaving the stale text.
+  const hydrate = (next: CoverLetter) => {
+    setFields(next.fields ?? {});
+    setBody(next.body_text || next.content || '');
+    setTitle(next.title ?? '');
+    setTemplateId(next.template_id ?? '');
     setDirty(false);
+  };
+
+  useEffect(() => {
+    if (letter) hydrate(letter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [letter?.id]);
 
-  // Unsaved-changes guard.
+  // Unsaved-changes guard: tab close/reload, and in-app link navigation
+  // (Next.js client routing never fires beforeunload).
   useEffect(() => {
     if (!dirty) return;
     const handler = (e: BeforeUnloadEvent) => e.preventDefault();
+    const onLinkClick = (e: MouseEvent) => {
+      const link = (e.target as Element | null)?.closest?.('a[href]');
+      if (!link || link.getAttribute('target') === '_blank') return;
+      if (!confirm('You have unsaved changes. Leave this page anyway?')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
+    document.addEventListener('click', onLinkClick, true);
+    return () => {
+      window.removeEventListener('beforeunload', handler);
+      document.removeEventListener('click', onLinkClick, true);
+    };
   }, [dirty]);
 
   const markDirty = () => setDirty(true);
 
-  const saveMutation = useMutation({
-    mutationFn: () =>
-      apiJson<CoverLetter>(`/api/cover-letters/${letterId}/fields`, {
-        method: 'PATCH',
-        body: JSON.stringify({ title, fields, body_text: body }),
+  const persist = () =>
+    apiJson<CoverLetter>(`/api/cover-letters/${letterId}/fields`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        title,
+        fields,
+        body_text: body,
+        template_id: templateId || null,
       }),
-    onSuccess: () => {
+    });
+
+  const saveMutation = useMutation({
+    mutationFn: persist,
+    onSuccess: (saved) => {
       setDirty(false);
+      if (saved?.id) queryClient.setQueryData(['coverLetter', letterId], saved);
       queryClient.invalidateQueries({ queryKey: ['coverLetters'] });
     },
   });
+
+  // AI actions run on the server copy, so unsaved edits are flushed first and
+  // the returned letter is loaded back into the editor.
+  const runServerAction = async (action: () => Promise<CoverLetter>) => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (dirty) await persist();
+    return action();
+  };
+  const onServerResult = (next: CoverLetter) => {
+    queryClient.setQueryData(['coverLetter', letterId], next);
+    hydrate(next);
+    queryClient.invalidateQueries({ queryKey: ['coverLetters'] });
+  };
 
   // Autosave (debounced) whenever fields/body change after hydration.
   useEffect(() => {
@@ -105,18 +145,21 @@ export function CoverLetterBuilder({ letterId }: { letterId: string }) {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fields, body, title, dirty]);
+  }, [fields, body, title, templateId, dirty]);
 
   const regenerateMutation = useMutation({
     mutationFn: () =>
-      apiJson<CoverLetter>(`/api/jobs/cover-letters/${letterId}/regenerate`, {
-        method: 'POST',
-        body: JSON.stringify({ tone, language: language || undefined }),
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['coverLetter', letterId] });
-      queryClient.invalidateQueries({ queryKey: ['coverLetters'] });
-    },
+      runServerAction(() =>
+        apiJson<CoverLetter>(`/api/jobs/cover-letters/${letterId}/regenerate`, {
+          method: 'POST',
+          body: JSON.stringify({
+            tone,
+            language: language || undefined,
+            description: jobDescription.trim() || undefined,
+          }),
+        }),
+      ),
+    onSuccess: onServerResult,
   });
 
   const restoreMutation = useMutation({
@@ -124,16 +167,18 @@ export function CoverLetterBuilder({ letterId }: { letterId: string }) {
       apiJson<CoverLetter>(`/api/jobs/cover-letters/${letterId}/restore-previous`, {
         method: 'POST',
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['coverLetter', letterId] }),
+    onSuccess: onServerResult,
   });
 
   const rewriteMutation = useMutation({
     mutationFn: (action: 'shorter' | 'more_formal' | 'translate') =>
-      apiJson<CoverLetter>(`/api/cover-letters/${letterId}/rewrite`, {
-        method: 'POST',
-        body: JSON.stringify({ action, target_language: language || undefined }),
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['coverLetter', letterId] }),
+      runServerAction(() =>
+        apiJson<CoverLetter>(`/api/cover-letters/${letterId}/rewrite`, {
+          method: 'POST',
+          body: JSON.stringify({ action, target_language: language || undefined }),
+        }),
+      ),
+    onSuccess: onServerResult,
   });
 
   const exportMutation = useMutation({
@@ -174,18 +219,56 @@ export function CoverLetterBuilder({ letterId }: { letterId: string }) {
   }, [build]);
 
   const attachMutation = useMutation({
-    mutationFn: (jobId: string) =>
-      apiJson(`/api/cover-letters/${letterId}/attach`, {
+    mutationFn: (jobId: string | null) =>
+      apiJson<CoverLetter>(`/api/cover-letters/${letterId}/attach`, {
         method: 'POST',
         body: JSON.stringify({ job_id: jobId }),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['coverLetter', letterId] }),
+    onSuccess: (next) => {
+      queryClient.setQueryData(['coverLetter', letterId], next);
+      // Job Details shows the attached letter (jobs.cover_letter_id).
+      queryClient.invalidateQueries({ queryKey: ['jobs'] });
+      queryClient.invalidateQueries({ queryKey: ['coverLetters'] });
+    },
   });
 
   const signature = useMemo(
     () => JSON.stringify({ templateId, fields, body }),
     [templateId, fields, body],
   );
+
+  const aiBusy = regenerateMutation.isPending || rewriteMutation.isPending;
+  const buildInFlight =
+    exportMutation.isPending ||
+    build?.status === 'queued' ||
+    build?.status === 'compiling';
+  // Why the export button is disabled, or null when it is usable.
+  const exportBlocker = !templateId
+    ? 'Pick a template first (step 1).'
+    : !body.trim()
+      ? 'Write or generate the body text first (step 2).'
+      : buildInFlight
+        ? 'An export is already in progress.'
+        : null;
+  const aiError =
+    (regenerateMutation.error ?? rewriteMutation.error ?? restoreMutation.error) as
+      | Error
+      | null;
+
+  const generateWithAi = () => {
+    if (!letter?.job_id && !jobDescription.trim()) return;
+    // Only confirm when there is edited text to lose; it stays restorable.
+    const hasEdits = body.trim() && (dirty || letter?.edited);
+    if (
+      hasEdits &&
+      !confirm(
+        'Replace the current text with a new AI draft? Your version is kept as "previous version" so you can restore it.',
+      )
+    ) {
+      return;
+    }
+    regenerateMutation.mutate();
+  };
 
   if (letterQuery.isError) {
     return <p className="text-sm text-danger">Failed to load this cover letter.</p>;
@@ -281,32 +364,53 @@ export function CoverLetterBuilder({ letterId }: { letterId: string }) {
             </div>
           ) : (
             <div className="space-y-2 rounded-lg border border-border bg-card p-3">
-              {letter.job_id ? (
+              <label className="block text-xs font-medium text-muted-foreground">
+                {letter.job_id
+                  ? 'Job description (optional — overrides the saved job’s description)'
+                  : 'Paste the job description'}
+                <textarea
+                  value={jobDescription}
+                  onChange={(e) => setJobDescription(e.target.value)}
+                  rows={4}
+                  aria-label="Job description"
+                  className="mt-1 w-full rounded-lg border border-input px-3 py-2 text-sm text-foreground focus:outline-none focus:border-ring"
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (confirm('Regenerate from the job? The current version is kept as "previous version" so you can restore it.')) {
-                      regenerateMutation.mutate();
-                    }
-                  }}
-                  disabled={regenerateMutation.isPending}
-                  className="rounded-lg bg-accent px-3 py-1.5 text-sm text-white"
+                  onClick={generateWithAi}
+                  disabled={aiBusy || (!letter.job_id && !jobDescription.trim())}
+                  className="rounded-lg bg-accent px-3 py-1.5 text-sm text-white disabled:opacity-50"
                 >
-                  {regenerateMutation.isPending ? <ButtonLoader label="Regenerating..." /> : 'Regenerate from job'}
+                  {regenerateMutation.isPending ? (
+                    <ButtonLoader label="Generating..." />
+                  ) : body.trim() ? (
+                    'Regenerate with AI'
+                  ) : (
+                    'Generate with AI'
+                  )}
                 </button>
-              ) : (
+                {letter.previous_content && (
+                  <button
+                    type="button"
+                    onClick={() => restoreMutation.mutate()}
+                    disabled={aiBusy || restoreMutation.isPending}
+                    className="rounded-lg border border-border px-3 py-1.5 text-sm"
+                  >
+                    Restore previous version
+                  </button>
+                )}
+              </div>
+              {!letter.job_id && !jobDescription.trim() && (
                 <p className="text-xs text-muted-foreground">
-                  This letter is standalone — attach it to a job below to enable AI regeneration.
+                  Paste a job description (or attach the letter to a job below) to generate with AI.
                 </p>
               )}
-              {letter.previous_content && (
-                <button
-                  type="button"
-                  onClick={() => restoreMutation.mutate()}
-                  className="ml-2 rounded-lg border border-border px-3 py-1.5 text-sm"
-                >
-                  Restore previous version
-                </button>
+              {aiError && (
+                <p role="alert" className="text-xs text-danger">
+                  {aiError.message || 'The AI request failed.'}
+                </p>
               )}
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -327,27 +431,23 @@ export function CoverLetterBuilder({ letterId }: { letterId: string }) {
                   aria-label="Language"
                   className="rounded-lg border border-input px-2 py-1 text-sm"
                 />
-                <button
-                  type="button"
-                  onClick={() => rewriteMutation.mutate('shorter')}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm"
-                >
-                  Shorter
-                </button>
-                <button
-                  type="button"
-                  onClick={() => rewriteMutation.mutate('more_formal')}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm"
-                >
-                  More formal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => rewriteMutation.mutate('translate')}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm"
-                >
-                  Translate
-                </button>
+                {(
+                  [
+                    ['shorter', 'Shorter'],
+                    ['more_formal', 'More formal'],
+                    ['translate', 'Translate'],
+                  ] as const
+                ).map(([action, label]) => (
+                  <button
+                    key={action}
+                    type="button"
+                    onClick={() => rewriteMutation.mutate(action)}
+                    disabled={aiBusy || !body.trim()}
+                    className="rounded-lg border border-border px-3 py-1.5 text-sm disabled:opacity-50"
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -369,8 +469,9 @@ export function CoverLetterBuilder({ letterId }: { letterId: string }) {
             </label>
             <select
               id="attach-job"
-              defaultValue=""
-              onChange={(e) => e.target.value && attachMutation.mutate(e.target.value)}
+              value={letter.job_id ?? ''}
+              disabled={attachMutation.isPending}
+              onChange={(e) => attachMutation.mutate(e.target.value || null)}
               className="rounded-lg border border-input px-2 py-1 text-sm"
             >
               <option value="">None</option>
@@ -403,11 +504,23 @@ export function CoverLetterBuilder({ letterId }: { letterId: string }) {
             <button
               type="button"
               onClick={() => exportMutation.mutate()}
-              disabled={!templateId || exportMutation.isPending}
+              disabled={exportBlocker !== null}
+              title={exportBlocker ?? undefined}
+              aria-describedby={exportBlocker ? 'export-blocker' : undefined}
               className="rounded-lg bg-accent px-4 py-2 text-sm text-white disabled:opacity-50"
             >
               {exportMutation.isPending ? <ButtonLoader label="Starting..." /> : 'Export PDF'}
             </button>
+            {exportBlocker && (
+              <span id="export-blocker" className="text-xs text-muted-foreground">
+                {exportBlocker}
+              </span>
+            )}
+            {exportMutation.error && (
+              <span role="alert" className="text-xs text-danger">
+                {(exportMutation.error as Error).message || 'Export failed'}
+              </span>
+            )}
             {build && (
               <span className="text-sm">
                 {build.status === 'ready' ? (

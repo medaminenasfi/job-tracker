@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
-import { join, resolve } from 'path';
+import { join } from 'path';
 import { z } from 'zod';
 import pdfParse from 'pdf-parse';
 import * as mammoth from 'mammoth';
@@ -18,9 +18,9 @@ import { cvUploadLabelSchema, updateCvSchema } from './cvs.schemas';
 import { CvStructuredData } from './cv-schemas';
 import { extractPdfText, PdfTextToolMissingError } from './pdf-text';
 import { stripControlChars } from '../common/text-sanitize';
-// storage directory for generated CV PDFs (mirrors LatexBuildService.storageDir)
-const generatedCvDir = () => join(resolve(), 'storage', 'latex');
-
+import { cvUploadsDir } from './user-files';
+// One source of truth for where compiled PDFs are written (LatexBuildService).
+import { generatedCvDir } from '../latex/latex-build.service';
 const parseMethodSchema = z.enum(['rule', 'ai']);
 
 // Magic bytes identify the real format — the client-supplied MIME type
@@ -118,7 +118,7 @@ export class CvsService {
   ) {}
 
   get uploadsDir(): string {
-    return join(process.cwd(), 'uploads', 'cvs');
+    return cvUploadsDir();
   }
 
   // Real-format detection from magic bytes. Returns null when the buffer

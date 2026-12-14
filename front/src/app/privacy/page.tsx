@@ -23,6 +23,7 @@ const SECTIONS: { heading: string; body: string[] }[] = [
     body: [
       'Account: your name, email address, and \u2014 if you register with a password \u2014 a salted hash of that password. We never store your password in plain text. If you sign in with Google, we store your Google name, email, profile photo URL, and a subject identifier; we do not receive or store your Google password.',
       'Jobs and notes: the job postings you save and the notes you attach to them, so your Kanban board and dashboard can display them.',
+      'Profile, CVs and cover letters: your profile (headline, experience, skills, bio), the CV files you upload together with the text extracted from them and the structured fields parsed from that text, the CVs and cover-letter PDFs you generate, and the cover letters you write or generate (their fields, body text and one previous version so you can restore it). Files are stored on our server, outside the public web root, and are only served to you.',
       'Security & audit data: hashed refresh tokens (so sessions can be revoked on logout), rate-limit counters, and administrator audit logs (who suspended/deleted what and when).',
     ],
   },
@@ -45,13 +46,13 @@ const SECTIONS: { heading: string; body: string[] }[] = [
     body: [
       'Google (sign-in): if you choose \u201cContinue with Google\u201d, Google authenticates you and shares the profile fields listed above. See Google\u2019s privacy policy for how Google handles that data.',
       'Cloudflare Turnstile (bot protection): verifies that login/registration requests come from a human. See Cloudflare\u2019s privacy policy for details.',
-      'OpenRouter (AI features): when you use AI job matching, the job description and your profile (headline, years of experience, skills) are sent to OpenRouter\u2019s model providers to compute the match. AI calls are capped per account per month, and results are validated before they are stored.',
+      'OpenRouter (AI features): AI features only run when you click them. AI job matching sends the job description, your profile (headline, years of experience, skills) and, if one is linked, your CV\u2019s parsed skills, experience and education. AI CV parsing sends the text extracted from that CV. AI cover-letter generation and rewriting send the job description (saved or pasted), your profile, your name and email, the text of your linked or default CV, and the current letter text. These are sent to OpenRouter\u2019s model providers to produce the result. AI calls are capped per account per month, structured results are validated before they are stored, and every AI draft is shown to you for review and editing before you use it \u2014 nothing is sent to an employer on your behalf.',
     ],
   },
   {
     heading: 'Your choices and deleting your data',
     body: [
-      'You can edit or delete any job and note at any time from the dashboard. You can change your password, unlink Google sign-in, and delete your account from Settings. Deleting your account permanently removes your user record together with all of your jobs, notes and sessions.',
+      'You can edit or delete any job, note, CV and cover letter at any time from the dashboard. You can change your password, unlink Google sign-in, and delete your account from Settings. Deleting your account permanently removes your user record together with all of your jobs, notes, profile, CVs, cover letters, generated PDF records and sessions.',
     ],
   },
   {

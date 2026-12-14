@@ -73,6 +73,7 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
         rows: [{ headline: null, bio: null, skills: [] }],
       }) // profile
       .mockResolvedValueOnce({ rows: [] }) // cv_id lookup
+      .mockResolvedValueOnce({ rows: [] }) // default CV fallback
       .mockResolvedValueOnce({ rows: [{ id: 'cl1' }] }); // insert
     const service = await setupCoverLetters();
     await service.generate('j1', 'u1');
@@ -91,6 +92,7 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
         rows: [{ headline: null, bio: null, skills: [] }],
       }) // profile
       .mockResolvedValueOnce({ rows: [] }) // cv_id
+      .mockResolvedValueOnce({ rows: [] }) // default CV fallback
       .mockResolvedValueOnce({ rows: [{ id: 'cl1' }] }); // update
     const service = await setupCoverLetters();
     await service.regenerate('cl1', 'u1');
@@ -116,6 +118,7 @@ describe('cover-letter scoping (Phase 4 hardening)', () => {
         },
       ],
     });
+    db.query.mockResolvedValueOnce({ rows: [{ count: '0' }] }); // shared build quota
     db.query.mockResolvedValueOnce({ rows: [{ id: 'g1' }] });
     await service.buildCoverLetter('u1', {
       template_id: '11111111-1111-4111-8111-111111111111',

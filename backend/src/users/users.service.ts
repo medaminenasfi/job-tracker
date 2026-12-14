@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { DbService } from '../db/db.service';
+import { collectUserFiles, removeUserFiles } from '../cvs/user-files';
 import {
   changePasswordSchema,
   jobStatusCreateSchema,
@@ -244,9 +245,12 @@ export class UsersService {
   }
 
   // Deletes the account; jobs and refresh_tokens cascade, which also ends every
-  // active session for this user.
+  // active session for this user. CV uploads and generated PDFs live on disk,
+  // outside the cascade, so they are removed explicitly afterwards.
   async deleteAccount(userId: string) {
+    const files = await collectUserFiles(this.db, userId);
     await this.db.query('DELETE FROM users WHERE id = $1', [userId]);
+    await removeUserFiles(files);
     return { deleted: true };
   }
 }
