@@ -18,6 +18,7 @@ import {
   resetPasswordSchema,
 } from './auth.schemas';
 import { CookieSpec, USER_COOKIE, refreshCookieOptions } from './auth.cookies';
+import type { UserRow } from '../users/users.types';
 
 @Injectable()
 export class AuthService {
@@ -72,7 +73,8 @@ export class AuthService {
       'SELECT id, email, account_status FROM users WHERE email = $1',
       [email],
     );
-    const user = userResult.rows[0];
+    const user = userResult.rows[0] as
+      Pick<UserRow, 'id' | 'email' | 'account_status'> | undefined;
 
     // Always return success even if user not found to prevent user enumeration
     if (!user || user.account_status === 'SUSPENDED') {
@@ -118,7 +120,8 @@ export class AuthService {
       'SELECT * FROM password_reset_tokens WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()',
       [tokenHash],
     );
-    const resetRecord = tokenResult.rows[0];
+    const resetRecord = tokenResult.rows[0] as
+      { id: string; user_id: string } | undefined;
     if (!resetRecord) {
       throw new BadRequestException('Invalid or expired reset token');
     }
@@ -147,11 +150,11 @@ export class AuthService {
 
   // Shared credential check reused by /auth/login and /admin/auth/login so the
   // bcrypt comparison and user lookup live in exactly one place.
-  async verifyCredentials(email: string, password: string) {
+  async verifyCredentials(email: string, password: string): Promise<UserRow> {
     const result = await this.db.query('SELECT * FROM users WHERE email = $1', [
       email,
     ]);
-    const user = result.rows[0];
+    const user = result.rows[0] as UserRow | undefined;
     if (!user) throw new UnauthorizedException('Invalid credentials');
     // Google-only accounts have no password_hash; password login is impossible for
     // them. Fail closed with the same generic message (no account enumeration).
@@ -180,7 +183,7 @@ export class AuthService {
       'INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id',
       [name, email, hash, role],
     );
-    return result.rows[0].id as string;
+    return (result.rows[0] as { id: string }).id;
   }
 
   // Issues access+refresh tokens, persists the refresh hash, and sets the cookie.
@@ -205,7 +208,7 @@ export class AuthService {
   ) {
     if (!refreshToken) throw new UnauthorizedException('No refresh token');
     try {
-      const payload = this.jwtService.verify(refreshToken, {
+      const payload = this.jwtService.verify<{ sub: string }>(refreshToken, {
         secret: this.requireSecret('JWT_REFRESH_SECRET'),
       });
       const hash = this.hashToken(refreshToken);
@@ -222,13 +225,15 @@ export class AuthService {
         'SELECT role, account_status FROM users WHERE id = $1',
         [payload.sub],
       );
-      const user = userRes.rows[0];
+      const user = userRes.rows[0] as
+        Pick<UserRow, 'role' | 'account_status'> | undefined;
       if (!user) throw new UnauthorizedException('Invalid refresh token');
       if (user.account_status === 'SUSPENDED')
         throw new UnauthorizedException('Account suspended');
 
+      const storedRow = stored.rows[0] as { id: string };
       await this.db.query('DELETE FROM refresh_tokens WHERE id = $1', [
-        stored.rows[0].id,
+        storedRow.id,
       ]);
       const tokens = this.generateTokens(payload.sub, user.role ?? 'USER');
       await this.storeRefreshToken(payload.sub, tokens.refreshToken);

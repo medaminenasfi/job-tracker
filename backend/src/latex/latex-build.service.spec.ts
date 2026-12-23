@@ -289,7 +289,7 @@ describe('LatexBuildService', () => {
       db.query.mockImplementation((sql: string, values?: unknown[]) =>
         sql.includes('FROM generated_cover_letters') && sql.includes('COUNT(*)')
           ? Promise.resolve({ rows: [{ count: String(used) }] })
-          : base(sql, values),
+          : (base(sql, values) as Promise<unknown>),
       );
     }
 

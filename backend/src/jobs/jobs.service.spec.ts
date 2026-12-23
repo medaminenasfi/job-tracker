@@ -55,7 +55,7 @@ describe('JobsService', () => {
   });
 
   it('forwards a custom status list filter', () => {
-    service.findAll('user-A', { status: 'Phone screen' });
+    void service.findAll('user-A', { status: 'Phone screen' });
     expect(repo.findAll).toHaveBeenCalledWith('user-A', {
       status: 'Phone screen',
     });
@@ -145,6 +145,25 @@ describe('JobsService cover_letter_id ownership (MVP4 Phase 3)', () => {
     expect(repo.update).toHaveBeenCalledWith('user-A', 'job-1', {
       cover_letter_id: '11111111-1111-4111-8111-111111111111',
     });
+  });
+
+  it('checks ownership on the letter itself, so a standalone letter (no job) can be linked', async () => {
+    const db = {
+      query: jest.fn().mockResolvedValue({ rows: [{ '?column?': 1 }] }),
+    };
+    const repo = { update: jest.fn().mockResolvedValue({ id: 'job-1' }) };
+    const service = new JobsService(
+      repo as unknown as JobsRepository,
+      db as never,
+    );
+    await service.update('user-A', 'job-1', {
+      cover_letter_id: '11111111-1111-4111-8111-111111111111',
+    });
+    const [sql, values] = db.query.mock.calls[0] as [string, unknown[]];
+    // Standalone letters have job_id NULL, so a JOIN through jobs would reject them.
+    expect(sql).not.toContain('JOIN jobs');
+    expect(sql).toContain('FROM cover_letters WHERE id = $1 AND user_id = $2');
+    expect(values).toEqual(['11111111-1111-4111-8111-111111111111', 'user-A']);
   });
 
   it('clears the link on empty string', async () => {

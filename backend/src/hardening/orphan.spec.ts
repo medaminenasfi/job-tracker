@@ -3,6 +3,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { LatexCompilerService } from '../latex/latex-compiler.service';
 import { DockerEngine } from '../latex/docker-engine';
+import { listJobContainers } from '../../test/docker-api';
 
 const runIntegration =
   process.env.LATEX_INTEGRATION === '1' ? describe : describe.skip;
@@ -11,22 +12,7 @@ const doc = (body: string) =>
   `\\documentclass[11pt]{article}\\begin{document}${body}\\end{document}`;
 
 async function countJobContainers(engine: DockerEngine): Promise<number> {
-  const res = await (engine as any).send(
-    'GET',
-    '/containers/json?all=true',
-    undefined,
-    5000,
-    true,
-  );
-  const list = res.json;
-  if (!Array.isArray(list)) return 0;
-  return list.filter(
-    (item: any) =>
-      typeof item === 'object' &&
-      item !== null &&
-      Array.isArray(item.Names) &&
-      item.Names.some((name: string) => name.includes('jobtracker-latex')),
-  ).length;
+  return (await listJobContainers(engine)).length;
 }
 
 runIntegration('Orphaned container cleanup', () => {

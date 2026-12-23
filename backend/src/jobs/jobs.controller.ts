@@ -19,30 +19,34 @@ export class JobsController {
   constructor(private readonly jobsService: JobsService) {}
 
   @Post()
-  create(@Request() req: any, @Body() body: any) {
+  create(@Request() req: { user: { id: string } }, @Body() body: unknown) {
     return this.jobsService.create(req.user.id, body);
   }
 
   @Get()
-  findAll(@Request() req: any, @Query() query: any) {
+  findAll(@Request() req: { user: { id: string } }, @Query() query: unknown) {
     return this.jobsService.findAll(req.user.id, query);
   }
 
   @Get(':id')
-  findOne(@Request() req: any, @Param('id') id: string) {
+  findOne(@Request() req: { user: { id: string } }, @Param('id') id: string) {
     return this.jobsService.findOne(req.user.id, id);
   }
 
   @Patch(':id')
-  update(@Request() req: any, @Param('id') id: string, @Body() body: any) {
+  update(
+    @Request() req: { user: { id: string } },
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
     return this.jobsService.update(req.user.id, id, body);
   }
 
   @Patch(':id/status')
   updateStatus(
-    @Request() req: any,
+    @Request() req: { user: { id: string } },
     @Param('id') id: string,
-    @Body('status') status: any,
+    @Body('status') status: unknown,
   ) {
     return this.jobsService.updateStatus(req.user.id, id, status);
   }
@@ -57,12 +61,15 @@ export class JobsController {
   }
 
   @Post(':id/match')
-  computeMatch(@Request() req: any, @Param('id') id: string) {
+  computeMatch(
+    @Request() req: { user: { id: string } },
+    @Param('id') id: string,
+  ) {
     return this.jobsService.computeMatch(req.user.id, id);
   }
 
   @Delete(':id')
-  remove(@Request() req: any, @Param('id') id: string) {
+  remove(@Request() req: { user: { id: string } }, @Param('id') id: string) {
     return this.jobsService.remove(req.user.id, id);
   }
 }

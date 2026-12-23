@@ -1,6 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../db/db.service';
 
+export type NoteRow = {
+  id: string;
+  user_id: string;
+  job_id: string;
+  body: string;
+  created_at: Date;
+  updated_at: Date;
+};
+
 @Injectable()
 export class NotesRepository {
   constructor(private db: DbService) {}
@@ -13,7 +22,7 @@ export class NotesRepository {
       `SELECT * FROM job_notes WHERE user_id = $1 AND job_id = $2 ORDER BY created_at DESC`,
       [userId, jobId],
     );
-    return result.rows;
+    return result.rows as NoteRow[];
   }
 
   async create(userId: string, jobId: string, body: string) {
@@ -23,7 +32,7 @@ export class NotesRepository {
        RETURNING *`,
       [userId, jobId, body],
     );
-    return result.rows[0];
+    return result.rows[0] as NoteRow;
   }
 
   async findOne(userId: string, jobId: string, noteId: string) {
@@ -31,7 +40,7 @@ export class NotesRepository {
       `SELECT * FROM job_notes WHERE user_id = $1 AND job_id = $2 AND id = $3`,
       [userId, jobId, noteId],
     );
-    return result.rows[0];
+    return result.rows[0] as NoteRow | undefined;
   }
 
   async update(userId: string, jobId: string, noteId: string, body: string) {
@@ -42,7 +51,7 @@ export class NotesRepository {
        RETURNING *`,
       [body, userId, jobId, noteId],
     );
-    return result.rows[0];
+    return result.rows[0] as NoteRow | undefined;
   }
 
   async delete(userId: string, jobId: string, noteId: string) {

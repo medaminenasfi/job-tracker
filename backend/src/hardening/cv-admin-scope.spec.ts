@@ -38,6 +38,10 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
     return module.get(CvsService);
   }
 
+  // The service's repository is the mocked provider from setupAdmin().
+  const repoOf = (service: AdminService) =>
+    (service as unknown as { adminRepo: Record<string, jest.Mock> }).adminRepo;
+
   async function setupAdmin() {
     const module = await Test.createTestingModule({
       providers: [
@@ -165,14 +169,14 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
 
   it('admin listUsers only accessible to admin (admin scope)', async () => {
     const service = await setupAdmin();
-    const repo = (service as any).adminRepo;
+    const repo = repoOf(service);
     await service.listUsers({});
     expect(repo.listUsers).toHaveBeenCalled();
   });
 
   it('admin listJobs filters by user_id when provided', async () => {
     const service = await setupAdmin();
-    const repo = (service as any).adminRepo;
+    const repo = repoOf(service);
     await service.listJobs({ user_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' });
     expect(repo.listJobs).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -183,7 +187,7 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
 
   it('admin listJobs without user_id shows all users jobs (admin scope)', async () => {
     const service = await setupAdmin();
-    const repo = (service as any).adminRepo;
+    const repo = repoOf(service);
     await service.listJobs({});
     expect(repo.listJobs).toHaveBeenCalledWith(
       expect.objectContaining({ limit: 20, page: 1 }),
@@ -192,14 +196,14 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
 
   it('admin getJob does not filter by user_id (admin scope)', async () => {
     const service = await setupAdmin();
-    const repo = (service as any).adminRepo;
+    const repo = repoOf(service);
     await service.getJob('j1');
     expect(repo.getJob).toHaveBeenCalledWith('j1');
   });
 
   it('admin deleteJob does not filter by user_id (admin scope)', async () => {
     const service = await setupAdmin();
-    const repo = (service as any).adminRepo;
+    const repo = repoOf(service);
     await service.deleteJob('a1', 'j1');
     expect(repo.deleteJob).toHaveBeenCalledWith('j1');
   });
@@ -208,7 +212,7 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
 
   it('admin createCvTemplate only accessible to admin (admin scope)', async () => {
     const service = await setupAdmin();
-    const repo = (service as any).adminRepo;
+    const repo = repoOf(service);
     await service.createCvTemplate('a1', {
       name: 'Test',
       latex_source: '{{fullName}}',
@@ -218,35 +222,37 @@ describe('cross-user scoping (Phase 8: CV + Admin CV Templates)', () => {
 
   it('admin updateCvTemplate only accessible to admin (admin scope)', async () => {
     const service = await setupAdmin();
-    const repo = (service as any).adminRepo;
+    const repo = repoOf(service);
     await service.updateCvTemplate('a1', 't1', { name: 'Renamed' });
     expect(repo.updateCvTemplate).toHaveBeenCalledWith('t1', expect.anything());
   });
 
   it('admin deleteCvTemplate only accessible to admin (admin scope)', async () => {
     const service = await setupAdmin();
-    const repo = (service as any).adminRepo;
+    const repo = repoOf(service);
     await service.deleteCvTemplate('a1', 't1');
     expect(repo.deleteCvTemplate).toHaveBeenCalledWith('t1');
   });
 
   it('admin previewCvTemplate only accessible to admin (admin scope)', async () => {
     const service = await setupAdmin();
-    const previews = (service as any).previews;
+    const previews = (
+      service as unknown as { previews: { renderAdminPreview: jest.Mock } }
+    ).previews;
     await service.previewCvTemplate('a1', { latex_source: '{{fullName}}' });
     expect(previews.renderAdminPreview).toHaveBeenCalled();
   });
 
   it('admin listCvTemplates filters by is_active when not include_inactive', async () => {
     const service = await setupAdmin();
-    const repo = (service as any).adminRepo;
+    const repo = repoOf(service);
     await service.listCvTemplates({});
     expect(repo.listCvTemplates).toHaveBeenCalledWith(false);
   });
 
   it('admin listCvTemplates includes inactive when include_inactive=true', async () => {
     const service = await setupAdmin();
-    const repo = (service as any).adminRepo;
+    const repo = repoOf(service);
     await service.listCvTemplates({ include_inactive: 'true' });
     expect(repo.listCvTemplates).toHaveBeenCalledWith(true);
   });

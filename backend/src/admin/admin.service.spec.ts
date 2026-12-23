@@ -96,7 +96,7 @@ describe('AdminService', () => {
         id: 'a1',
         role: 'ADMIN',
         account_status: 'ACTIVE',
-      });
+      } as never);
       const result = await service.login({
         email: 'a@x.com',
         password: 'secret1',
@@ -115,7 +115,7 @@ describe('AdminService', () => {
         id: 'u1',
         role: 'USER',
         account_status: 'ACTIVE',
-      });
+      } as never);
       await expect(
         service.login({ email: 'u@x.com', password: 'secret1' }),
       ).rejects.toBeInstanceOf(ForbiddenException);
@@ -127,7 +127,7 @@ describe('AdminService', () => {
         id: 'a1',
         role: 'ADMIN',
         account_status: 'SUSPENDED',
-      });
+      } as never);
       await expect(
         service.login({ email: 'a@x.com', password: 'secret1' }),
       ).rejects.toBeInstanceOf(UnauthorizedException);
@@ -201,7 +201,7 @@ describe('AdminService', () => {
 
   describe('updateUserStatus', () => {
     it('suspends another user and writes an audit log', async () => {
-      repo.getUser.mockResolvedValue({ id: 'u2', role: 'USER' });
+      repo.getUser.mockResolvedValue({ id: 'u2', role: 'USER' } as never);
       await service.updateUserStatus('a1', 'u2', { status: 'SUSPENDED' });
       expect(repo.updateUserStatus).toHaveBeenCalledWith('u2', 'SUSPENDED');
       expect(repo.writeAuditLog).toHaveBeenCalledWith(
@@ -242,7 +242,7 @@ describe('AdminService', () => {
     });
 
     it('refuses to demote the last remaining admin', async () => {
-      repo.getUser.mockResolvedValue({ id: 'a2', role: 'ADMIN' });
+      repo.getUser.mockResolvedValue({ id: 'a2', role: 'ADMIN' } as never);
       repo.countAdmins.mockResolvedValue(1);
       await expect(
         service.updateUserRole('a1', 'a2', { role: 'USER' }),
@@ -251,7 +251,7 @@ describe('AdminService', () => {
     });
 
     it('demotes an admin when another admin remains and logs it', async () => {
-      repo.getUser.mockResolvedValue({ id: 'a2', role: 'ADMIN' });
+      repo.getUser.mockResolvedValue({ id: 'a2', role: 'ADMIN' } as never);
       repo.countAdmins.mockResolvedValue(2);
       await service.updateUserRole('a1', 'a2', { role: 'USER' });
       expect(repo.updateUserRole).toHaveBeenCalledWith('a2', 'USER');
@@ -264,7 +264,7 @@ describe('AdminService', () => {
     });
 
     it('promotes a user to admin and logs it', async () => {
-      repo.getUser.mockResolvedValue({ id: 'u2', role: 'USER' });
+      repo.getUser.mockResolvedValue({ id: 'u2', role: 'USER' } as never);
       await service.updateUserRole('a1', 'u2', { role: 'ADMIN' });
       expect(repo.writeAuditLog).toHaveBeenCalledWith(
         'a1',
@@ -284,7 +284,7 @@ describe('AdminService', () => {
     });
 
     it('refuses to delete the last remaining admin', async () => {
-      repo.getUser.mockResolvedValue({ id: 'a2', role: 'ADMIN' });
+      repo.getUser.mockResolvedValue({ id: 'a2', role: 'ADMIN' } as never);
       repo.countAdmins.mockResolvedValue(1);
       await expect(service.deleteUser('a1', 'a2')).rejects.toBeInstanceOf(
         BadRequestException,
@@ -293,7 +293,7 @@ describe('AdminService', () => {
     });
 
     it('deletes another user and logs it', async () => {
-      repo.getUser.mockResolvedValue({ id: 'u2', role: 'USER' });
+      repo.getUser.mockResolvedValue({ id: 'u2', role: 'USER' } as never);
       await service.deleteUser('a1', 'u2');
       expect(repo.deleteUser).toHaveBeenCalledWith('u2');
       expect(repo.writeAuditLog).toHaveBeenCalledWith(
@@ -307,7 +307,7 @@ describe('AdminService', () => {
 
   describe('deleteJob', () => {
     it('deletes an existing job and logs it', async () => {
-      repo.getJob.mockResolvedValue({ id: 'j1' });
+      repo.getJob.mockResolvedValue({ id: 'j1' } as never);
       await service.deleteJob('a1', 'j1');
       expect(repo.deleteJob).toHaveBeenCalledWith('j1');
       expect(repo.writeAuditLog).toHaveBeenCalledWith(
@@ -343,7 +343,7 @@ describe('AdminService', () => {
         id: 'u9',
         role: 'USER',
         email: 'u@x.com',
-      });
+      } as never);
       const result = await service.createUser('a1', {
         name: 'U',
         email: 'u@x.com',
@@ -367,7 +367,7 @@ describe('AdminService', () => {
 
     it('creates an ADMIN and logs ADMIN_CREATED', async () => {
       auth.createUser.mockResolvedValue('a9');
-      repo.getUser.mockResolvedValue({ id: 'a9', role: 'ADMIN' });
+      repo.getUser.mockResolvedValue({ id: 'a9', role: 'ADMIN' } as never);
       await service.createUser('a1', {
         name: 'A',
         email: 'a@x.com',
@@ -418,7 +418,10 @@ describe('AdminService', () => {
       '\\documentclass{letter}\\begin{document}{{fullName}} {{bodyText}}\\end{document}';
 
     it('activates a named template once it compiles', async () => {
-      repo.createCvTemplate.mockResolvedValue({ id: 't1', name: 'Formal' });
+      repo.createCvTemplate.mockResolvedValue({
+        id: 't1',
+        name: 'Formal',
+      } as never);
       await service.createCvTemplate('a1', {
         name: 'Formal',
         latex_source: CL,
@@ -464,7 +467,7 @@ describe('AdminService', () => {
     });
 
     it('lets an inactive draft be saved without compiling', async () => {
-      repo.createCvTemplate.mockResolvedValue({ id: 't1' });
+      repo.createCvTemplate.mockResolvedValue({ id: 't1' } as never);
       await service.createCvTemplate('a1', {
         name: 'Draft',
         latex_source: CL,
@@ -481,7 +484,7 @@ describe('AdminService', () => {
         latex_source: CL,
         is_active: false,
         template_type: 'cover_letter',
-      });
+      } as never);
       await expect(
         service.updateCvTemplate('a1', 't1', { is_active: true }),
       ).rejects.toThrow(/real name/);
@@ -491,7 +494,10 @@ describe('AdminService', () => {
 
   describe('CV templates', () => {
     it('creates a template, audits it and returns the stored row', async () => {
-      repo.createCvTemplate.mockResolvedValue({ id: 't1', name: 'Classic' });
+      repo.createCvTemplate.mockResolvedValue({
+        id: 't1',
+        name: 'Classic',
+      } as never);
       const result = await service.createCvTemplate('a1', {
         name: 'Classic',
         latex_source: '{{fullName}}',
@@ -536,7 +542,7 @@ describe('AdminService', () => {
     });
 
     it('rejects an empty patch', async () => {
-      repo.getCvTemplate.mockResolvedValue({ id: 't1' });
+      repo.getCvTemplate.mockResolvedValue({ id: 't1' } as never);
       await expect(
         service.updateCvTemplate('a1', 't1', {}),
       ).rejects.toBeInstanceOf(BadRequestException);
@@ -544,8 +550,14 @@ describe('AdminService', () => {
     });
 
     it('updates a template without re-validating latex when only the name changes', async () => {
-      repo.getCvTemplate.mockResolvedValue({ id: 't1', template_type: 'cv' });
-      repo.updateCvTemplate.mockResolvedValue({ id: 't1', name: 'Renamed' });
+      repo.getCvTemplate.mockResolvedValue({
+        id: 't1',
+        template_type: 'cv',
+      } as never);
+      repo.updateCvTemplate.mockResolvedValue({
+        id: 't1',
+        name: 'Renamed',
+      } as never);
       const result = await service.updateCvTemplate('a1', 't1', {
         name: 'Renamed',
       });
@@ -576,7 +588,7 @@ describe('AdminService', () => {
       repo.getCvTemplate.mockResolvedValue({
         id: 't1',
         latex_source: '{{fullName}}',
-      });
+      } as never);
       await expect(
         service.updateCvTemplate('a1', 't1', {
           latex_source: '\\write18{id}',
@@ -586,7 +598,7 @@ describe('AdminService', () => {
     });
 
     it('rejects invalid patch', async () => {
-      repo.getCvTemplate.mockResolvedValue({ id: 't1' });
+      repo.getCvTemplate.mockResolvedValue({ id: 't1' } as never);
       await expect(
         service.updateCvTemplate('a1', 't1', {}),
       ).rejects.toBeInstanceOf(BadRequestException);
@@ -699,7 +711,7 @@ describe('AdminService', () => {
     });
 
     it('deletes an existing template and audits it', async () => {
-      repo.getCvTemplate.mockResolvedValue({ id: 't1' });
+      repo.getCvTemplate.mockResolvedValue({ id: 't1' } as never);
       const result = await service.deleteCvTemplate('a1', 't1');
       expect(repo.deleteCvTemplate).toHaveBeenCalledWith('t1');
       expect(repo.writeAuditLog).toHaveBeenCalledWith(
@@ -712,7 +724,7 @@ describe('AdminService', () => {
     });
 
     it('refuses to delete a template that produced generated CVs', async () => {
-      repo.getCvTemplate.mockResolvedValue({ id: 't1' });
+      repo.getCvTemplate.mockResolvedValue({ id: 't1' } as never);
       repo.countGeneratedCvsForTemplate.mockResolvedValue(2);
       await expect(service.deleteCvTemplate('a1', 't1')).rejects.toBeInstanceOf(
         BadRequestException,

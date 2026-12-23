@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DbService } from '../db/db.service';
-import type { JobQuery } from './jobs.schemas';
+import type { CreateJobInput, JobQuery, UpdateJobInput } from './jobs.schemas';
+import type { JobRow } from './jobs.types';
 
 // Column names are interpolated into the UPDATE statement, so only this fixed
 // whitelist may ever reach the SQL. Timestamps and applied_at stay out: they are
@@ -38,7 +39,7 @@ function normalizeUrl(value: unknown): string | null {
 export class JobsRepository {
   constructor(private db: DbService) {}
 
-  async create(userId: string, data: any) {
+  async create(userId: string, data: CreateJobInput): Promise<JobRow> {
     // Idempotent on (user_id, url): re-saving the same posting returns the
     // existing row instead of creating a duplicate. Rows with a null url are
     // exempt (partial index) so multiple url-less manual entries are allowed.
@@ -52,7 +53,7 @@ export class JobsRepository {
     `,
       [
         userId,
-        typeof data.title === 'string' ? data.title.trim() : data.title,
+        data.title.trim(),
         normalizeCompany(data.company),
         data.location ?? null,
         normalizeUrl(data.url),
@@ -66,7 +67,7 @@ export class JobsRepository {
         data.cover_letter_id ?? null,
       ],
     );
-    return result.rows[0];
+    return result.rows[0] as JobRow;
   }
 
   async findAll(userId: string, filter: JobQuery = {}) {
@@ -98,18 +99,22 @@ export class JobsRepository {
       `SELECT * FROM jobs WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC`,
       values,
     );
-    return result.rows;
+    return result.rows as JobRow[];
   }
 
-  async findOne(userId: string, jobId: string) {
+  async findOne(userId: string, jobId: string): Promise<JobRow | undefined> {
     const result = await this.db.query(
       'SELECT * FROM jobs WHERE user_id = $1 AND id = $2',
       [userId, jobId],
     );
-    return result.rows[0];
+    return result.rows[0] as JobRow | undefined;
   }
 
-  async update(userId: string, jobId: string, data: any) {
+  async update(
+    userId: string,
+    jobId: string,
+    data: UpdateJobInput,
+  ): Promise<JobRow | undefined> {
     const fields: string[] = [];
     const values: unknown[] = [];
     let idx = 1;
@@ -134,14 +139,18 @@ export class JobsRepository {
     values.push(userId, jobId);
     const query = `UPDATE jobs SET ${fields.join(', ')} WHERE user_id = $${idx} AND id = $${idx + 1} RETURNING *`;
     const result = await this.db.query(query, values);
-    return result.rows[0];
+    return result.rows[0] as JobRow | undefined;
   }
 
-  async updateStatus(userId: string, jobId: string, status: string) {
+  async updateStatus(
+    userId: string,
+    jobId: string,
+    status: string,
+  ): Promise<JobRow | undefined> {
     const applied_at = status === 'APPLIED' ? new Date() : null;
     let query =
       'UPDATE jobs SET status = $1, updated_at = $2 WHERE user_id = $3 AND id = $4 RETURNING *';
-    let values: any[] = [status, new Date(), userId, jobId];
+    let values: unknown[] = [status, new Date(), userId, jobId];
 
     if (applied_at) {
       query = `UPDATE jobs SET status = $1, updated_at = $2, applied_at = $3,
@@ -151,7 +160,7 @@ export class JobsRepository {
     }
 
     const result = await this.db.query(query, values);
-    return result.rows[0];
+    return result.rows[0] as JobRow | undefined;
   }
 
   async delete(userId: string, jobId: string) {

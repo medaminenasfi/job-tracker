@@ -12,6 +12,15 @@ import {
   jobStatusCreateSchema,
   jobStatusUpdateSchema,
 } from './users.schemas';
+import type { UserRow } from './users.types';
+
+type StatusRow = {
+  id: string;
+  name: string;
+  color: string;
+  position: number;
+  is_default: boolean;
+};
 
 @Injectable()
 export class UsersService {
@@ -23,7 +32,7 @@ export class UsersService {
       'SELECT id, name, color, position, is_default FROM job_statuses WHERE user_id = $1 ORDER BY position, created_at',
       [userId],
     );
-    return result.rows;
+    return result.rows as StatusRow[];
   }
 
   async createStatus(userId: string, data: unknown) {
@@ -48,10 +57,10 @@ export class UsersService {
         userId,
         parsed.data.name,
         parsed.data.color ?? 'slate',
-        position.rows[0].position,
+        (position.rows[0] as { position: number }).position,
       ],
     );
-    return result.rows[0];
+    return result.rows[0] as StatusRow;
   }
 
   async updateStatus(userId: string, id: string, data: unknown) {
@@ -65,10 +74,12 @@ export class UsersService {
       'SELECT name, is_default FROM job_statuses WHERE user_id = $1 AND id = $2',
       [userId, id],
     );
-    if (!current.rows[0]) throw new BadRequestException('Status not found');
+    const currentRow = current.rows[0] as
+      { name: string; is_default: boolean } | undefined;
+    if (!currentRow) throw new BadRequestException('Status not found');
     if (
       parsed.data.name !== undefined &&
-      parsed.data.name !== current.rows[0].name
+      parsed.data.name !== currentRow.name
     ) {
       const duplicate = await this.db.query(
         'SELECT id FROM job_statuses WHERE user_id = $1 AND lower(name) = lower($2) AND id <> $3',
@@ -78,7 +89,7 @@ export class UsersService {
         throw new BadRequestException('A status with this name already exists');
       await this.db.query(
         'UPDATE jobs SET status = $1 WHERE user_id = $2 AND status = $3',
-        [parsed.data.name, userId, current.rows[0].name],
+        [parsed.data.name, userId, currentRow.name],
       );
     }
     if (parsed.data.name !== undefined) {
@@ -98,7 +109,7 @@ export class UsersService {
       `UPDATE job_statuses SET ${fields.join(', ')}, updated_at = now() WHERE user_id = $${fields.length + 1} AND id = $${fields.length + 2} RETURNING id, name, color, position, is_default`,
       values,
     );
-    return result.rows[0];
+    return result.rows[0] as StatusRow | undefined;
   }
 
   async deleteStatus(userId: string, id: string) {
@@ -106,16 +117,18 @@ export class UsersService {
       'SELECT name FROM job_statuses WHERE user_id = $1 AND id = $2',
       [userId, id],
     );
-    if (!status.rows[0]) throw new BadRequestException('Status not found');
+    const statusRow = status.rows[0] as { name: string } | undefined;
+    if (!statusRow) throw new BadRequestException('Status not found');
     const replacement = await this.db.query(
       'SELECT name FROM job_statuses WHERE user_id = $1 AND id <> $2 ORDER BY position, created_at LIMIT 1',
       [userId, id],
     );
-    if (!replacement.rows[0])
+    const replacementRow = replacement.rows[0] as { name: string } | undefined;
+    if (!replacementRow)
       throw new BadRequestException('Keep at least one status');
     await this.db.query(
       'UPDATE jobs SET status = $1, updated_at = now() WHERE user_id = $2 AND status = $3',
-      [replacement.rows[0].name, userId, status.rows[0].name],
+      [replacementRow.name, userId, statusRow.name],
     );
     const result = await this.db.query(
       'DELETE FROM job_statuses WHERE user_id = $1 AND id = $2 RETURNING id',
@@ -164,7 +177,7 @@ export class UsersService {
     `;
 
     const result = await this.db.query(query, values);
-    return result.rows[0];
+    return result.rows[0] as Pick<UserRow, 'id' | 'name' | 'email'> | undefined;
   }
 
   // Sets a new password. If the account already has one, the current password must
@@ -183,7 +196,7 @@ export class UsersService {
       'SELECT password_hash FROM users WHERE id = $1',
       [userId],
     );
-    const row = res.rows[0];
+    const row = res.rows[0] as Pick<UserRow, 'password_hash'> | undefined;
     if (!row) throw new UnauthorizedException('Invalid credentials');
 
     // Only require/verify the current password when one already exists.
@@ -211,7 +224,8 @@ export class UsersService {
       'SELECT google_id, password_hash FROM users WHERE id = $1',
       [userId],
     );
-    const row = res.rows[0];
+    const row = res.rows[0] as
+      Pick<UserRow, 'google_id' | 'password_hash'> | undefined;
     if (!row) throw new UnauthorizedException('Invalid credentials');
     if (!row.google_id)
       throw new BadRequestException('Google is not connected');

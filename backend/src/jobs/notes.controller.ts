@@ -18,32 +18,35 @@ export class NotesController {
   constructor(private readonly notesService: NotesService) {}
 
   @Get()
-  findAll(@Request() req: any, @Param('jobId') jobId: string) {
+  findAll(
+    @Request() req: { user: { id: string } },
+    @Param('jobId') jobId: string,
+  ) {
     return this.notesService.findAll(req.user.id, jobId);
   }
 
   @Post()
   create(
-    @Request() req: any,
+    @Request() req: { user: { id: string } },
     @Param('jobId') jobId: string,
-    @Body() body: any,
+    @Body() body: unknown,
   ) {
     return this.notesService.create(req.user.id, jobId, body);
   }
 
   @Patch(':noteId')
   update(
-    @Request() req: any,
+    @Request() req: { user: { id: string } },
     @Param('jobId') jobId: string,
     @Param('noteId') noteId: string,
-    @Body() body: any,
+    @Body() body: unknown,
   ) {
     return this.notesService.update(req.user.id, jobId, noteId, body);
   }
 
   @Delete(':noteId')
   remove(
-    @Request() req: any,
+    @Request() req: { user: { id: string } },
     @Param('jobId') jobId: string,
     @Param('noteId') noteId: string,
   ) {

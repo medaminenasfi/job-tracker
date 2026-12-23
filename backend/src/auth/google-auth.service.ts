@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { Profile } from 'passport-google-oauth20';
 import { DbService } from '../db/db.service';
+import type { UserRow } from '../users/users.types';
+
+type GoogleUserRow = Pick<UserRow, 'id' | 'role' | 'account_status'>;
 
 // Why the callback blocked a sign-in, surfaced to the frontend as a redirect
 // query param (never an internal detail — just a stable, safe token).
@@ -41,7 +44,7 @@ export class GoogleAuthService {
       'SELECT id, role, account_status FROM users WHERE google_id = $1',
       [googleId],
     );
-    const googleUser = byGoogle.rows[0];
+    const googleUser = byGoogle.rows[0] as GoogleUserRow | undefined;
     if (googleUser) return this.finalize(googleUser);
 
     // 2. Existing local account with the same email — link only if verified.
@@ -49,7 +52,7 @@ export class GoogleAuthService {
       'SELECT id, role, account_status, google_id FROM users WHERE email = $1',
       [email],
     );
-    const localUser = byEmail.rows[0];
+    const localUser = byEmail.rows[0] as GoogleUserRow | undefined;
     if (localUser) {
       if (!emailVerified) return { blocked: 'email_not_verified' };
       // Never create a duplicate: attach google_id to the existing row.
@@ -68,7 +71,7 @@ export class GoogleAuthService {
         "VALUES ($1, $2, NULL, 'USER', $3, $4, 'google') RETURNING id, role, account_status",
       [name, email, googleId, avatar],
     );
-    return this.finalize(inserted.rows[0]);
+    return this.finalize(inserted.rows[0] as GoogleUserRow);
   }
 
   private isEmailVerified(profile: Profile): boolean {

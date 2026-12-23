@@ -70,7 +70,7 @@ describe('CV upload hardening (Phase 8)', () => {
       buffer: fakePdf,
       size: fakePdf.length,
       mimetype: 'application/pdf',
-    } as any;
+    } as Express.Multer.File;
 
     await expect(service.upload('u1', file, 'Test')).rejects.toThrow(
       BadRequestException,
@@ -87,7 +87,7 @@ describe('CV upload hardening (Phase 8)', () => {
       size: fakeDocx.length,
       mimetype:
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    } as any;
+    } as Express.Multer.File;
 
     await expect(service.upload('u1', file, 'Test')).rejects.toThrow(
       BadRequestException,
@@ -103,7 +103,7 @@ describe('CV upload hardening (Phase 8)', () => {
       buffer: realPdf,
       size: realPdf.length,
       mimetype: 'application/pdf',
-    } as any;
+    } as Express.Multer.File;
 
     db.query.mockResolvedValueOnce({
       rows: [
@@ -143,7 +143,7 @@ describe('CV upload hardening (Phase 8)', () => {
       buffer: largeFile,
       size: largeFile.length,
       mimetype: 'application/pdf',
-    } as any;
+    } as Express.Multer.File;
 
     await expect(service.upload('u1', file, 'Test')).rejects.toThrow(
       BadRequestException,
@@ -165,7 +165,7 @@ describe('CV upload hardening (Phase 8)', () => {
       buffer: exactFile,
       size: exactFile.length,
       mimetype: 'application/pdf',
-    } as any;
+    } as Express.Multer.File;
 
     db.query.mockResolvedValueOnce({
       rows: [
@@ -196,7 +196,7 @@ describe('CV upload hardening (Phase 8)', () => {
       buffer: null,
       size: 100,
       mimetype: 'application/pdf',
-    } as any;
+    } as unknown as Express.Multer.File;
 
     await expect(service.upload('u1', file, 'Test')).rejects.toThrow(
       BadRequestException,
@@ -211,7 +211,7 @@ describe('CV upload hardening (Phase 8)', () => {
       buffer: Buffer.alloc(0),
       size: 0,
       mimetype: 'application/pdf',
-    } as any;
+    } as Express.Multer.File;
 
     await expect(service.upload('u1', file, 'Test')).rejects.toThrow(
       BadRequestException,

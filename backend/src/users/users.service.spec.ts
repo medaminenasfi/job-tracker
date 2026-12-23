@@ -1,3 +1,4 @@
+import type { QueryMock } from '../../test/query-mock';
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { join } from 'path';
@@ -9,11 +10,11 @@ jest.mock('fs/promises', () => ({
 }));
 
 describe('UsersService', () => {
-  let query: jest.Mock;
+  let query: QueryMock;
   let service: UsersService;
 
   beforeEach(() => {
-    query = jest.fn();
+    query = jest.fn() as QueryMock;
     unlinkMock.mockReset().mockResolvedValue(undefined);
     service = new UsersService({ query } as never);
   });
@@ -34,7 +35,9 @@ describe('UsersService', () => {
       const updateCall = query.mock.calls[1];
       expect(updateCall[0]).toContain('UPDATE users SET password_hash');
       // The stored hash must be a bcrypt hash of the NEW password, not the raw value.
-      expect(await bcrypt.compare('newpass1', updateCall[1][0])).toBe(true);
+      expect(await bcrypt.compare('newpass1', updateCall[1][0] as string)).toBe(
+        true,
+      );
     });
 
     it('rejects a wrong current password without updating', async () => {
@@ -72,7 +75,9 @@ describe('UsersService', () => {
       expect(result).toEqual({ updated: true });
       const updateCall = query.mock.calls[1];
       expect(updateCall[0]).toContain('UPDATE users SET password_hash');
-      expect(await bcrypt.compare('firstpass1', updateCall[1][0])).toBe(true);
+      expect(
+        await bcrypt.compare('firstpass1', updateCall[1][0] as string),
+      ).toBe(true);
     });
 
     it('requires a current password when the account already has one', async () => {

@@ -59,7 +59,7 @@ describe('summarizeLatexFailure', () => {
   it('names the offending line for an undefined control sequence', () => {
     expect(summarizeLatexFailure(log(UNDEFINED_SEQUENCE))).toEqual({
       line: 12,
-      message: expect.stringContaining('Unknown LaTeX command'),
+      message: expect.stringContaining('Unknown LaTeX command') as string,
     });
   });
 
@@ -72,7 +72,7 @@ describe('summarizeLatexFailure', () => {
   it('reads the line from the input.tex:NN form too', () => {
     expect(summarizeLatexFailure(log(FILE_REPORTED))).toEqual({
       line: 23,
-      message: expect.stringContaining('\\begin{document}'),
+      message: expect.stringContaining('\\begin{document}') as string,
     });
   });
 
@@ -82,7 +82,9 @@ describe('summarizeLatexFailure', () => {
   it('names the missing \\item instead of the missing PDF', () => {
     expect(summarizeLatexFailure(log(MISSING_ITEM))).toEqual({
       line: 73,
-      message: expect.stringContaining('needs \\item before its content'),
+      message: expect.stringContaining(
+        'needs \\item before its content',
+      ) as string,
     });
     expect(summarizeLatexFailure(log(MISSING_ITEM))?.message).not.toContain(
       'produced no PDF',
@@ -94,7 +96,9 @@ describe('summarizeLatexFailure', () => {
   it('names the extra \\documentclass instead of the missing PDF', () => {
     expect(summarizeLatexFailure(log(SECOND_DOCUMENTCLASS))).toEqual({
       line: 40,
-      message: expect.stringContaining('Remove the extra \\documentclass'),
+      message: expect.stringContaining(
+        'Remove the extra \\documentclass',
+      ) as string,
     });
   });
 

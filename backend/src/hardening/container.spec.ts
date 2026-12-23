@@ -4,6 +4,11 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { LatexCompilerService } from '../latex/latex-compiler.service';
 import { DockerEngine } from '../latex/docker-engine';
+import {
+  inspectContainer,
+  killContainer,
+  listJobContainers,
+} from '../../test/docker-api';
 
 const runIntegration =
   process.env.LATEX_INTEGRATION === '1' ? describe : describe.skip;
@@ -42,30 +47,11 @@ runIntegration('Container security hardening', () => {
 
     await new Promise((r) => setTimeout(r, 1000));
 
-    const listRes = await (engine as any).send(
-      'GET',
-      '/containers/json?all=true',
-      undefined,
-      5000,
-      true,
-    );
-    const containers = listRes.json;
-    const jobContainer = Array.isArray(containers)
-      ? containers.find((c: any) =>
-          c.Names?.some((n: string) => n.includes('jobtracker-latex')),
-        )
-      : null;
+    const [jobContainer] = await listJobContainers(engine);
 
     if (jobContainer) {
       containerId = jobContainer.Id;
-      const inspectRes = await (engine as any).send(
-        'GET',
-        `/containers/${containerId}/json`,
-        undefined,
-        5000,
-        true,
-      );
-      const info = inspectRes.json;
+      const info = await inspectContainer(engine, containerId);
 
       expect(info.HostConfig.NetworkMode).toBe('none');
       expect(info.HostConfig.ReadonlyRootfs).toBe(true);
@@ -79,19 +65,14 @@ runIntegration('Container security hardening', () => {
       expect(info.HostConfig.SecurityOpt).toContain('no-new-privileges:true');
       const tmpfs = info.HostConfig.Tmpfs;
       expect(tmpfs).toBeDefined();
-      expect(Object.keys(tmpfs)).toContain('/job');
+      expect(Object.keys(tmpfs ?? {})).toContain('/job');
     } else {
       console.log('Container finished before inspection (fast compile)');
     }
 
     if (containerId) {
       try {
-        await (engine as any).send(
-          'POST',
-          `/containers/${containerId}/kill`,
-          undefined,
-          5000,
-        );
+        await killContainer(engine, containerId);
       } catch {
         // Container may already be gone; cleanup is best-effort.
       }
@@ -125,29 +106,10 @@ runIntegration('Container security hardening', () => {
 
     await new Promise((r) => setTimeout(r, 500));
 
-    const listRes = await (engine as any).send(
-      'GET',
-      '/containers/json?all=true',
-      undefined,
-      5000,
-      true,
-    );
-    const containers = listRes.json;
-    const jobContainer = Array.isArray(containers)
-      ? containers.find((c: any) =>
-          c.Names?.some((n: string) => n.includes('jobtracker-latex')),
-        )
-      : null;
+    const [jobContainer] = await listJobContainers(engine);
 
     if (jobContainer) {
-      const inspectRes = await (engine as any).send(
-        'GET',
-        `/containers/${jobContainer.Id}/json`,
-        undefined,
-        5000,
-        true,
-      );
-      const info = inspectRes.json;
+      const info = await inspectContainer(engine, jobContainer.Id);
       expect(info.Config.User).toMatch(/^10001(:10001)?$/);
     }
   });

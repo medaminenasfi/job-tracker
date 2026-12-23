@@ -1,3 +1,4 @@
+import type { QueryMock } from '../../test/query-mock';
 jest.mock('@nestjs/jwt', () => ({
   JwtService: class JwtService {},
 }));
@@ -13,14 +14,14 @@ import * as bcrypt from 'bcrypt';
 
 describe('AuthService', () => {
   let service: AuthService;
-  let query: jest.Mock;
+  let query: QueryMock;
   let jwtService: { sign: jest.Mock; verify: jest.Mock };
   let res: { cookie: jest.Mock; clearCookie: jest.Mock };
 
   beforeEach(() => {
     process.env.JWT_ACCESS_SECRET = 'access-secret';
     process.env.JWT_REFRESH_SECRET = 'refresh-secret';
-    query = jest.fn();
+    query = jest.fn() as QueryMock;
     jwtService = {
       sign: jest.fn().mockReturnValue('signed-token'),
       verify: jest.fn().mockReturnValue({ sub: 'user-1' }),
@@ -52,7 +53,9 @@ describe('AuthService', () => {
     const insertUserArgs = query.mock.calls[1];
     expect(insertUserArgs[1][0]).toBe('Ada');
     expect(insertUserArgs[1][1]).toBe('ada@example.com');
-    expect(await bcrypt.compare('secret1', insertUserArgs[1][2])).toBe(true);
+    expect(
+      await bcrypt.compare('secret1', insertUserArgs[1][2] as string),
+    ).toBe(true);
   });
 
   it('rejects duplicate emails', async () => {

@@ -71,7 +71,7 @@ describe('extractPdfText', () => {
     expect(execFileMock).toHaveBeenCalledWith(
       'pdftotext',
       ['-layout', '-enc', 'UTF-8', FILE, '-'],
-      expect.objectContaining({ timeout: expect.any(Number) }),
+      expect.objectContaining({ timeout: expect.any(Number) as number }),
       expect.any(Function),
     );
   });

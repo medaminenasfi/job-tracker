@@ -69,7 +69,10 @@ describe('LatexCompilerService', () => {
     expect(outcome).toEqual({
       ok: false,
       reason: 'compile_failed',
-      failure: { line: 12, message: expect.stringContaining('Unknown') },
+      failure: {
+        line: 12,
+        message: expect.stringContaining('Unknown') as string,
+      },
     });
   });
 
@@ -220,7 +223,10 @@ describe('LatexCompilerService', () => {
       expect(outcome).toEqual({
         ok: false,
         reason: 'compile_failed',
-        failure: { line: 7, message: expect.stringContaining('Unknown') },
+        failure: {
+          line: 7,
+          message: expect.stringContaining('Unknown') as string,
+        },
       });
     });
 

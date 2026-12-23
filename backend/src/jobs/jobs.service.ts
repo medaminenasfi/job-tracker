@@ -114,8 +114,11 @@ export class JobsService {
         WHERE id = $2 AND user_id = $3 RETURNING id, follow_up_at, follow_up_sent`,
       [followUpAt, jobId, userId],
     );
-    if (!result.rows[0]) throw new NotFoundException('Job not found');
-    return result.rows[0];
+    const row = result.rows[0] as
+      | { id: string; follow_up_at: Date | null; follow_up_sent: boolean }
+      | undefined;
+    if (!row) throw new NotFoundException('Job not found');
+    return row;
   }
 
   async computeMatch(userId: string, jobId: string) {
@@ -179,10 +182,9 @@ export class JobsService {
         `SELECT structured_data FROM cvs WHERE id = $1 AND user_id = $2`,
         [job.cv_id, userId],
       );
-      if (cvRes.rows[0]?.structured_data) {
-        cvStructuredData = cvRes.rows[0]
-          .structured_data as typeof cvStructuredData;
-      }
+      const cvRow = cvRes.rows[0] as
+        { structured_data: typeof cvStructuredData } | undefined;
+      if (cvRow?.structured_data) cvStructuredData = cvRow.structured_data;
     }
 
     // Cache: nothing relevant changed since the last successful computation.
@@ -244,7 +246,8 @@ export class JobsService {
       throw new BadRequestException('Status is not configured for this user');
   }
 
-  // cover_letters has no user_id of its own: ownership runs through the job.
+  // Ownership is cover_letters.user_id (MVP4): standalone letters have no job,
+  // so it must not be derived through jobs.
   private async assertCoverLetterOwnership(
     userId: string,
     coverLetterId?: string | null,
@@ -252,9 +255,7 @@ export class JobsService {
     if (!coverLetterId) return;
     if (!this.db) throw new ServiceUnavailableException('DB unavailable');
     const result = await this.db.query(
-      `SELECT 1 FROM cover_letters c
-       JOIN jobs j ON j.id = c.job_id
-       WHERE c.id = $1 AND j.user_id = $2`,
+      'SELECT 1 FROM cover_letters WHERE id = $1 AND user_id = $2',
       [coverLetterId, userId],
     );
     if (!result.rows[0])

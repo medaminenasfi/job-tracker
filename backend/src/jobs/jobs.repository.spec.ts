@@ -1,11 +1,13 @@
+import type { QueryMock } from '../../test/query-mock';
 import { JobsRepository } from './jobs.repository';
+import type { UpdateJobInput } from './jobs.schemas';
 
 describe('JobsRepository.update', () => {
-  let query: jest.Mock;
+  let query: QueryMock;
   let repo: JobsRepository;
 
   beforeEach(() => {
-    query = jest.fn();
+    query = jest.fn() as QueryMock;
     repo = new JobsRepository({ query } as never);
   });
 
@@ -23,12 +25,14 @@ describe('JobsRepository.update', () => {
   it('never interpolates non-whitelisted or malicious keys into SQL', async () => {
     query.mockResolvedValue({ rows: [{ id: 'job-1' }] });
 
+    // Simulates unvalidated input reaching the repository: the column whitelist
+    // must hold even if the schema layer were bypassed.
     await repo.update('user-1', 'job-1', {
       title: 'Eng',
       user_id: 'attacker',
       applied_at: new Date(0),
       'title = $1; DROP TABLE jobs; --': 'x',
-    });
+    } as unknown as UpdateJobInput);
 
     const [sql, values] = query.mock.calls[0];
     expect(sql).not.toContain('DROP TABLE');
@@ -42,7 +46,10 @@ describe('JobsRepository.update', () => {
   it('falls back to findOne when no updatable fields are provided', async () => {
     query.mockResolvedValue({ rows: [{ id: 'job-1' }] });
 
-    await repo.update('user-1', 'job-1', { user_id: 'attacker', id: 'x' });
+    await repo.update('user-1', 'job-1', {
+      user_id: 'attacker',
+      id: 'x',
+    } as unknown as UpdateJobInput);
 
     const [sql] = query.mock.calls[0];
     expect(sql).toContain('SELECT * FROM jobs WHERE user_id = $1 AND id = $2');
@@ -60,11 +67,13 @@ describe('JobsRepository.update', () => {
 });
 
 describe('JobsRepository.create', () => {
-  let query: jest.Mock;
+  let query: QueryMock;
   let repo: JobsRepository;
 
   beforeEach(() => {
-    query = jest.fn().mockResolvedValue({ rows: [{ id: 'job-1' }] });
+    query = (jest.fn() as QueryMock).mockResolvedValue({
+      rows: [{ id: 'job-1' }],
+    });
     repo = new JobsRepository({ query } as never);
   });
 
@@ -121,11 +130,13 @@ describe('JobsRepository.create', () => {
 });
 
 describe('JobsRepository per-user scoping', () => {
-  let query: jest.Mock;
+  let query: QueryMock;
   let repo: JobsRepository;
 
   beforeEach(() => {
-    query = jest.fn().mockResolvedValue({ rows: [{ id: 'job-1' }] });
+    query = (jest.fn() as QueryMock).mockResolvedValue({
+      rows: [{ id: 'job-1' }],
+    });
     repo = new JobsRepository({ query } as never);
   });
 

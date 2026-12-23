@@ -29,12 +29,15 @@ export class TurnstileGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     );
 
-    const req = context
-      .switchToHttp()
-      .getRequest<Request & { body?: { turnstileToken?: string } }>();
+    const req = context.switchToHttp().getRequest<Request>();
+    const body = req.body as { turnstileToken?: unknown } | undefined;
+    const token =
+      typeof body?.turnstileToken === 'string'
+        ? body.turnstileToken
+        : undefined;
 
     const result = await this.turnstile.verify(
-      req.body?.turnstileToken,
+      token,
       this.clientIp(req),
       action,
     );

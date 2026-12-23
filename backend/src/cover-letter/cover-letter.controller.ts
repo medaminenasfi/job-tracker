@@ -32,7 +32,7 @@ export class CoverLetterController {
   @Post(':id/cover-letter')
   async generate(
     @Param('id') jobId: string,
-    @Req() req: any,
+    @Req() req: { user: { id: string } },
     @Body() body?: unknown,
   ) {
     const parsed = generateOptionsSchema.safeParse(body ?? {});
@@ -46,14 +46,14 @@ export class CoverLetterController {
 
   @UseGuards(AuthGuard('jwt'))
   @Get(':id/cover-letters')
-  async list(@Param('id') jobId: string, @Req() req: any) {
+  async list(@Param('id') jobId: string, @Req() req: { user: { id: string } }) {
     await this.service.assertJobOwnership(jobId, req.user.id);
     return this.service.listByJob(jobId, req.user.id);
   }
 
   @UseGuards(AuthGuard('jwt'))
   @Get('cover-letters/:id')
-  async getOne(@Param('id') id: string, @Req() req: any) {
+  async getOne(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     const letter = await this.service.getById(id, req.user.id);
     if (!letter) throw new NotFoundException('Cover letter not found');
     return letter;
@@ -63,8 +63,8 @@ export class CoverLetterController {
   @Patch('cover-letters/:id')
   async update(
     @Param('id') id: string,
-    @Req() req: any,
-    @Body() body: { content: string },
+    @Req() req: { user: { id: string } },
+    @Body() body: unknown,
   ) {
     const parsed = updateCoverLetterSchema.safeParse(body);
     if (!parsed.success) {
@@ -80,7 +80,7 @@ export class CoverLetterController {
   @Post('cover-letters/:id/regenerate')
   async regenerate(
     @Param('id') id: string,
-    @Req() req: any,
+    @Req() req: { user: { id: string } },
     @Body() body?: unknown,
   ) {
     const parsed = generateOptionsSchema.safeParse(body ?? {});
@@ -94,13 +94,16 @@ export class CoverLetterController {
 
   @UseGuards(AuthGuard('jwt'))
   @Post('cover-letters/:id/restore-previous')
-  async restorePrevious(@Param('id') id: string, @Req() req: any) {
+  async restorePrevious(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
     return this.service.restorePrevious(id, req.user.id);
   }
 
   @UseGuards(AuthGuard('jwt'))
   @Delete('cover-letters/:id')
-  async delete(@Param('id') id: string, @Req() req: any) {
+  async delete(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     await this.service.delete(id, req.user.id);
     return { deleted: true };
   }
@@ -114,13 +117,13 @@ export class CoverLetterResourceController {
 
   @UseGuards(AuthGuard('jwt'))
   @Get()
-  async list(@Req() req: any) {
+  async list(@Req() req: { user: { id: string } }) {
     return this.service.list(req.user.id);
   }
 
   @UseGuards(AuthGuard('jwt'))
   @Post()
-  async create(@Req() req: any, @Body() body: unknown) {
+  async create(@Req() req: { user: { id: string } }, @Body() body: unknown) {
     const parsed = createCoverLetterSchema.safeParse(body ?? {});
     if (!parsed.success) {
       throw new BadRequestException(
@@ -134,7 +137,7 @@ export class CoverLetterResourceController {
   @Patch(':id/fields')
   async updateFields(
     @Param('id') id: string,
-    @Req() req: any,
+    @Req() req: { user: { id: string } },
     @Body() body: unknown,
   ) {
     const parsed = updateFieldsSchema.safeParse(body ?? {});
@@ -148,7 +151,10 @@ export class CoverLetterResourceController {
 
   @UseGuards(AuthGuard('jwt'))
   @Post(':id/duplicate')
-  async duplicate(@Param('id') id: string, @Req() req: any) {
+  async duplicate(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string } },
+  ) {
     return this.service.duplicate(id, req.user.id);
   }
 
@@ -156,7 +162,7 @@ export class CoverLetterResourceController {
   @Post(':id/attach')
   async attach(
     @Param('id') id: string,
-    @Req() req: any,
+    @Req() req: { user: { id: string } },
     @Body() body: unknown,
   ) {
     const parsed = attachSchema.safeParse(body ?? {});
@@ -170,7 +176,7 @@ export class CoverLetterResourceController {
 
   @UseGuards(AuthGuard('jwt'))
   @Delete(':id')
-  async delete(@Param('id') id: string, @Req() req: any) {
+  async delete(@Param('id') id: string, @Req() req: { user: { id: string } }) {
     await this.service.delete(id, req.user.id);
     return { deleted: true };
   }
@@ -180,7 +186,7 @@ export class CoverLetterResourceController {
   @Post(':id/rewrite')
   async rewrite(
     @Param('id') id: string,
-    @Req() req: any,
+    @Req() req: { user: { id: string } },
     @Body() body: unknown,
   ) {
     const parsed = rewriteSchema.safeParse(body ?? {});

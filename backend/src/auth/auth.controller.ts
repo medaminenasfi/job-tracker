@@ -12,6 +12,7 @@ import {
 import type {
   NextFunction,
   Request as ExpressRequest,
+  RequestHandler,
   Response,
 } from 'express';
 // Default import (not `import * as`): passport's singleton exposes `authenticate`
@@ -98,10 +99,11 @@ export class AuthController {
     if (!isGoogleConfigured()) {
       return res.redirect('/login?error=google_not_configured');
     }
-    return passport.authenticate('google', {
+    const middleware = passport.authenticate('google', {
       scope: ['profile', 'email'],
       session: false,
-    })(req, res, next);
+    }) as RequestHandler;
+    return middleware(req, res, next);
   }
 
   @Get('google/callback')
@@ -113,7 +115,7 @@ export class AuthController {
     if (!isGoogleConfigured()) {
       return res.redirect('/login?error=google_not_configured');
     }
-    return passport.authenticate(
+    const middleware = passport.authenticate(
       'google',
       { session: false },
       async (err: unknown, result: GoogleAuthResult | false) => {
@@ -132,6 +134,7 @@ export class AuthController {
         await this.authService.issueSession(result.id, result.role, res);
         return res.redirect('/dashboard');
       },
-    )(req, res, next);
+    ) as RequestHandler;
+    return middleware(req, res, next);
   }
 }

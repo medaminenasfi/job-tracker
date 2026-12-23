@@ -2,6 +2,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { DbService } from '../db/db.service';
+import type { UserRow } from '../users/users.types';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -18,7 +19,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       'SELECT id, name, email, role, account_status, google_id, avatar_url, password_hash FROM users WHERE id = $1',
       [payload.sub],
     );
-    const user = result.rows[0];
+    const user = result.rows[0] as
+      | Pick<
+          UserRow,
+          | 'id'
+          | 'name'
+          | 'email'
+          | 'role'
+          | 'account_status'
+          | 'google_id'
+          | 'avatar_url'
+          | 'password_hash'
+        >
+      | undefined;
     if (!user) throw new UnauthorizedException();
     // A suspended account is locked out immediately, even with a still-valid token.
     if (user.account_status === 'SUSPENDED')

@@ -1,12 +1,15 @@
+import type { QueryMock } from '../../test/query-mock';
 import { AdminRepository } from './admin.repository';
 import { hashToken } from '../auth/token-hash';
 
 describe('AdminRepository', () => {
-  let query: jest.Mock;
+  let query: QueryMock;
   let repo: AdminRepository;
 
   beforeEach(() => {
-    query = jest.fn().mockResolvedValue({ rows: [{ count: 0 }] });
+    query = (jest.fn() as QueryMock).mockResolvedValue({
+      rows: [{ count: 0 }],
+    });
     repo = new AdminRepository({ query } as never);
   });
 

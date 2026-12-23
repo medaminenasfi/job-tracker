@@ -498,7 +498,9 @@ describe('CvsService', () => {
       expect(values?.[5]).toBe(
         'Expérience\nFreelance    Mai 2026 – Présent\n\nCompétences Techniques\nReact',
       );
-      expect(JSON.parse(String(values?.[0])).skills).toContain('React');
+      expect(
+        (JSON.parse(String(values?.[0])) as { skills: string[] }).skills,
+      ).toContain('React');
       expect(row).toBeDefined();
     });
 

@@ -13,7 +13,7 @@ type QueryCall = [string, unknown[]];
 describe('CoverLetterService', () => {
   let db: { query: jest.Mock };
   let ai: {
-    completeText: jest.Mock;
+    completeText: jest.Mock<Promise<string>, [string, ...unknown[]]>;
     enforceMonthlyCap: jest.Mock;
     recordCall: jest.Mock;
   };
@@ -22,7 +22,9 @@ describe('CoverLetterService', () => {
   beforeEach(() => {
     db = { query: jest.fn().mockResolvedValue({ rows: [] }) };
     ai = {
-      completeText: jest.fn().mockResolvedValue('draft text'),
+      completeText: jest
+        .fn<Promise<string>, [string, ...unknown[]]>()
+        .mockResolvedValue('draft text'),
       enforceMonthlyCap: jest.fn().mockResolvedValue(undefined),
       recordCall: jest.fn().mockResolvedValue(undefined),
     };
@@ -182,7 +184,7 @@ describe('CoverLetterService', () => {
       await service.regenerate('cl1', 'u1', {
         description: 'We need a Go dev',
       });
-      const prompt = ai.completeText.mock.calls[0][0] as string;
+      const prompt = ai.completeText.mock.calls[0][0];
       expect(prompt).toContain('We need a Go dev');
       // Standalone letters still get the user's default CV as context.
       expect(prompt).toContain('CV TEXT');

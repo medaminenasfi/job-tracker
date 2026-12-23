@@ -9,6 +9,41 @@ import type {
   CreateCvTemplateInput,
   UpdateCvTemplateInput,
 } from './admin.schemas';
+import type { JobRow } from '../jobs/jobs.types';
+import type { UserRow } from '../users/users.types';
+
+type CountRow = { count: number };
+type AdminUser = Pick<
+  UserRow,
+  | 'id'
+  | 'name'
+  | 'email'
+  | 'role'
+  | 'account_status'
+  | 'created_at'
+  | 'last_login_at'
+>;
+type RoleStatus = Pick<UserRow, 'id' | 'role' | 'account_status'>;
+type AdminJob = JobRow & { user_email: string | null };
+export type CvTemplateRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  preview_image_url: string | null;
+  latex_source: string;
+  language: string;
+  is_active: boolean;
+  template_type: 'cv' | 'cover_letter';
+  created_by: string | null;
+  created_at: Date;
+};
+type CvTemplateListRow = Omit<CvTemplateRow, 'latex_source'> & {
+  latex_length: number;
+  created_by_email: string | null;
+};
+
+const firstCount = (result: { rows: unknown[] }) =>
+  (result.rows[0] as CountRow).count;
 
 // NOTE: this is the ONE repository allowed to run cross-user queries. Every
 // method here is reachable only through the ADMIN-guarded controller. The normal
@@ -37,11 +72,11 @@ export class AdminRepository {
       `),
       ]);
     return {
-      totalUsers: users.rows[0].count,
-      newUsersThisWeek: newUsersThisWeek.rows[0].count,
-      totalJobs: jobs.rows[0].count,
-      jobsByStatus: jobsByStatus.rows,
-      signupsPerWeek: signupsPerWeek.rows,
+      totalUsers: firstCount(users),
+      newUsersThisWeek: firstCount(newUsersThisWeek),
+      totalJobs: firstCount(jobs),
+      jobsByStatus: jobsByStatus.rows as { status: string; count: number }[],
+      signupsPerWeek: signupsPerWeek.rows as { week: string; count: number }[],
     };
   }
 
@@ -81,20 +116,20 @@ export class AdminRepository {
       [...values, q.limit, offset],
     );
     return {
-      data: listRes.rows,
-      total: countRes.rows[0].count,
+      data: listRes.rows as (AdminUser & { job_count: number })[],
+      total: firstCount(countRes),
       page: q.page,
       limit: q.limit,
     };
   }
 
-  async getUser(id: string) {
+  async getUser(id: string): Promise<AdminUser | null> {
     const result = await this.db.query(
       `SELECT id, name, email, role, account_status, created_at, last_login_at
        FROM users WHERE id = $1`,
       [id],
     );
-    return result.rows[0] ?? null;
+    return (result.rows[0] as AdminUser | undefined) ?? null;
   }
 
   async getUserJobCounts(id: string) {
@@ -102,7 +137,7 @@ export class AdminRepository {
       'SELECT status, COUNT(*)::int AS count FROM jobs WHERE user_id = $1 GROUP BY status',
       [id],
     );
-    return result.rows;
+    return result.rows as { status: string; count: number }[];
   }
 
   async getUserJobs(id: string) {
@@ -110,7 +145,10 @@ export class AdminRepository {
       'SELECT id, title, company, status, source, created_at FROM jobs WHERE user_id = $1 ORDER BY created_at DESC',
       [id],
     );
-    return result.rows;
+    return result.rows as Pick<
+      JobRow,
+      'id' | 'title' | 'company' | 'status' | 'source' | 'created_at'
+    >[];
   }
 
   async updateUserStatus(id: string, status: string) {
@@ -118,7 +156,7 @@ export class AdminRepository {
       'UPDATE users SET account_status = $1 WHERE id = $2 RETURNING id, role, account_status',
       [status, id],
     );
-    return result.rows[0] ?? null;
+    return (result.rows[0] as RoleStatus | undefined) ?? null;
   }
 
   async updateUserRole(id: string, role: string) {
@@ -126,7 +164,7 @@ export class AdminRepository {
       'UPDATE users SET role = $1 WHERE id = $2 RETURNING id, role, account_status',
       [role, id],
     );
-    return result.rows[0] ?? null;
+    return (result.rows[0] as RoleStatus | undefined) ?? null;
   }
 
   async deleteUser(id: string) {
@@ -140,7 +178,7 @@ export class AdminRepository {
     const result = await this.db.query(
       "SELECT COUNT(*)::int AS count FROM users WHERE role = 'ADMIN'",
     );
-    return result.rows[0].count as number;
+    return firstCount(result);
   }
 
   async listJobs(q: AdminJobsQuery) {
@@ -179,19 +217,29 @@ export class AdminRepository {
       [...values, q.limit, offset],
     );
     return {
-      data: listRes.rows,
-      total: countRes.rows[0].count,
+      data: listRes.rows as Pick<
+        AdminJob,
+        | 'id'
+        | 'user_id'
+        | 'title'
+        | 'company'
+        | 'status'
+        | 'source'
+        | 'created_at'
+        | 'user_email'
+      >[],
+      total: firstCount(countRes),
       page: q.page,
       limit: q.limit,
     };
   }
 
-  async getJob(id: string) {
+  async getJob(id: string): Promise<AdminJob | null> {
     const result = await this.db.query(
       `SELECT j.*, u.email AS user_email FROM jobs j LEFT JOIN users u ON u.id = j.user_id WHERE j.id = $1`,
       [id],
     );
-    return result.rows[0] ?? null;
+    return (result.rows[0] as AdminJob | undefined) ?? null;
   }
 
   async deleteJob(id: string) {
@@ -217,7 +265,7 @@ export class AdminRepository {
        RETURNING id`,
       [hashToken(token)],
     );
-    return result.rows[0]?.id ?? null;
+    return (result.rows[0] as { id: string } | undefined)?.id ?? null;
   }
 
   async writeAuditLog(
@@ -244,7 +292,19 @@ export class AdminRepository {
        LIMIT $1 OFFSET $2`,
       [limit, offset],
     );
-    return { data: result.rows, total: countRes.rows[0].count, page, limit };
+    return {
+      data: result.rows as {
+        id: string;
+        action: string;
+        target_type: string | null;
+        target_id: string | null;
+        created_at: Date;
+        admin_email: string | null;
+      }[],
+      total: firstCount(countRes),
+      page,
+      limit,
+    };
   }
 
   // ---- CV templates (MVP3 Phase 3) ----
@@ -260,7 +320,7 @@ export class AdminRepository {
        ${includeInactive ? '' : 'WHERE t.is_active = true'}
        ORDER BY t.created_at DESC`,
     );
-    return result.rows;
+    return result.rows as CvTemplateListRow[];
   }
 
   async listCoverLetterTemplates(includeInactive: boolean) {
@@ -273,20 +333,23 @@ export class AdminRepository {
        ${includeInactive ? '' : 'AND t.is_active = true'}
        ORDER BY t.created_at DESC`,
     );
-    return result.rows;
+    return result.rows as CvTemplateListRow[];
   }
 
-  async getCvTemplate(id: string) {
+  async getCvTemplate(id: string): Promise<CvTemplateRow | null> {
     const result = await this.db.query(
       `SELECT id, name, description, preview_image_url, latex_source, language,
               is_active, template_type, created_by, created_at
        FROM cv_templates WHERE id = $1`,
       [id],
     );
-    return result.rows[0] ?? null;
+    return (result.rows[0] as CvTemplateRow | undefined) ?? null;
   }
 
-  async createCvTemplate(input: CreateCvTemplateInput, createdBy: string) {
+  async createCvTemplate(
+    input: CreateCvTemplateInput,
+    createdBy: string,
+  ): Promise<CvTemplateRow> {
     const result = await this.db.query(
       `INSERT INTO cv_templates
          (name, description, preview_image_url, latex_source, language, is_active, template_type, created_by)
@@ -303,8 +366,10 @@ export class AdminRepository {
         createdBy,
       ],
     );
-    const id = result.rows[0].id as string;
-    return this.getCvTemplate(id);
+    const { id } = result.rows[0] as { id: string };
+    const created = await this.getCvTemplate(id);
+    if (!created) throw new Error('CV template missing right after insert');
+    return created;
   }
 
   async updateCvTemplate(id: string, patch: UpdateCvTemplateInput) {
@@ -348,7 +413,9 @@ export class AdminRepository {
             AS count`,
       [id],
     );
-    return Number(result.rows[0]?.count ?? 0);
+    return Number(
+      (result.rows[0] as { count?: string | number } | undefined)?.count ?? 0,
+    );
   }
 
   async deleteCvTemplate(id: string) {

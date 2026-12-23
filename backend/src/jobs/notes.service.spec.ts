@@ -37,7 +37,7 @@ describe('NotesService', () => {
   });
 
   it('rejects note operations on a job the user does not own', async () => {
-    jobs.findOne.mockResolvedValue(undefined as any);
+    jobs.findOne.mockResolvedValue(undefined);
     await expect(service.findAll('user-A', 'job-1')).rejects.toThrow(
       NotFoundException,
     );
@@ -69,7 +69,7 @@ describe('NotesService', () => {
   });
 
   it('rejects an update to a note that does not exist', async () => {
-    notes.findOne.mockResolvedValue(undefined as any);
+    notes.findOne.mockResolvedValue(undefined);
     await expect(
       service.update('user-A', 'job-1', 'note-x', { body: 'edited' }),
     ).rejects.toThrow(NotFoundException);

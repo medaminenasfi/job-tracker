@@ -1,3 +1,4 @@
+import type { QueryMock } from '../../test/query-mock';
 import { GoogleAuthService } from './google-auth.service';
 import type { Profile } from 'passport-google-oauth20';
 
@@ -34,11 +35,11 @@ function makeProfile(
 }
 
 describe('GoogleAuthService', () => {
-  let query: jest.Mock;
+  let query: QueryMock;
   let service: GoogleAuthService;
 
   beforeEach(() => {
-    query = jest.fn();
+    query = jest.fn() as QueryMock;
     service = new GoogleAuthService({ query } as never);
   });
 

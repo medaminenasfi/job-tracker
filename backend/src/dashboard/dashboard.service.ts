@@ -62,8 +62,14 @@ export class DashboardService {
       ]);
 
     const counts = this.toCounts(statusRes.rows as JobStatusCount[]);
-    const activity = activityRes.rows[0] ?? { week: 0, month: 0 };
-    const flags = flagsRes.rows[0] ?? { extension: false, applied: false };
+    const activity = (activityRes.rows[0] as
+      { week: number | null; month: number | null } | undefined) ?? {
+      week: 0,
+      month: 0,
+    };
+    const flags = (flagsRes.rows[0] as
+      | { extension: boolean; applied: boolean; profile: boolean }
+      | undefined) ?? { extension: false, applied: false, profile: false };
 
     return {
       counts,
